@@ -7,11 +7,13 @@
 :root {
   /* Light Theme — Crisp Architectural Neutral */
   --wd-bg-canvas: #fafafb;
+  --wd-bg-chrome: #ebedf0;
   --wd-bg-surface: #ffffff;
-  --wd-bg-surface-alt: #f4f4f6;
-  --wd-bg-hover: #ececef;
-  --wd-border-subtle: #e6e6ea;
-  --wd-border-strong: #d4d4dc;
+  --wd-bg-surface-alt: #f2f3f5;
+  --wd-bg-omnibox: #f1f3f6;
+  --wd-bg-hover: #e5e7eb;
+  --wd-border-subtle: #e2e4e9;
+  --wd-border-strong: #c9cdd6;
 
   /* Typography Ink (WCAG AA compliant) */
   --wd-text-primary: #111114;
@@ -30,13 +32,17 @@
   --wd-status-error: #b91c1c;
   --wd-status-info: #0369a1;
 
-  /* Centralized Layout & Dimension Variables */
+  /* Centralized Layout & Browser Chrome Dimensions */
   --wd-sidebar-width: 224px;
   --wd-topbar-height: 56px;
-  --wd-control-height: 34px;
+  --wd-tabbar-height: 38px;
+  --wd-navbar-height: 44px;
+  --wd-devtabs-height: 38px;
+  --wd-control-height: 32px;
   --wd-radius-sm: 5px;
-  --wd-radius-md: 7px;
+  --wd-radius-md: 8px;
   --wd-radius-lg: 10px;
+  --wd-radius-omnibox: 9999px;
   --wd-transition-fast: 150ms cubic-bezier(0.16, 1, 0.3, 1);
 
   /* Typography (2+1 rule: Plus Jakarta Sans + JetBrains Mono) */
@@ -46,12 +52,14 @@
 
 .dark {
   /* Dark Theme — Quiet Graphite Neutral */
-  --wd-bg-canvas: #0b0b0e;
-  --wd-bg-surface: #111115;
-  --wd-bg-surface-alt: #18181d;
-  --wd-bg-hover: #1f1f26;
-  --wd-border-subtle: #22222a;
-  --wd-border-strong: #32323d;
+  --wd-bg-canvas: #0d0d10;
+  --wd-bg-chrome: #09090b;
+  --wd-bg-surface: #16161b;
+  --wd-bg-surface-alt: #1d1d24;
+  --wd-bg-omnibox: #0f0f13;
+  --wd-bg-hover: #24242c;
+  --wd-border-subtle: #262630;
+  --wd-border-strong: #363644;
 
   /* Typography Ink */
   --wd-text-primary: #f4f4f6;
@@ -174,6 +182,23 @@ body,
 }
 ::-webkit-scrollbar-thumb:hover {
   background-color: var(--wd-text-muted);
+}
+
+@keyframes wd-progress {
+  0% {
+    transform: translateX(-100%) scaleX(0.35);
+  }
+  50% {
+    transform: translateX(30%) scaleX(0.6);
+  }
+  100% {
+    transform: translateX(220%) scaleX(0.35);
+  }
+}
+
+.wd-loading-bar {
+  transform-origin: left center;
+  animation: wd-progress 1.15s cubic-bezier(0.16, 1, 0.3, 1) infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {

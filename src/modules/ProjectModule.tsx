@@ -7,17 +7,21 @@ const BETA_PHASES = [
   { key: 'Phase 2 · Redux Toolkit', value: 'Detects & safely parses preloaded/hydration JSON state with slice sizes and payload warnings', note: 'Complete' },
   { key: 'Phase 3 · Lightroom Tools', value: 'Media/image audit, dimensions, viewport meta, extracted hex palette, and font declarations', note: 'Complete' },
   { key: 'Phase 4 · Server & API', value: 'Origin runtimes, CDN/edge trace, CORS, redacted cookie flags, and live GET/HEAD/OPTIONS probe', note: 'Complete' },
-  { key: 'Phase 5 · Version & UI', value: `Centralized CSS/Slint tokens, Remix Icon, responsive layout, synced v${APP_INFO.fullVersion} (${APP_INFO.windowsSetupExe} + ${APP_INFO.windowsPortableExe})`, note: 'Complete' },
+  { key: 'Phase 5 · Version & UI', value: 'Custom app icon, minimal neutral theme, Remix Icon, and unique GitHub Release tags', note: 'Complete' },
+  { key: 'Phase 6 · Debug Browser UI', value: 'Multi-tab debug chrome, Back/Forward/Reload, rounded URL omnibox, horizontal DevTools tabs (bookmarks removed)', note: 'Complete' },
+  { key: 'Phase 7 · UX Workflow', value: 'Inline Inspect & clear-URL, 2px loading bar, clickable metric jump strip, Diagnostics count highlight, recent history, Retry button, Ctrl+K focus, export toast', note: 'Complete' },
+  { key: 'Phase 8 · Lightweight DevTools & CDP', value: 'Elements, Console, Network, Cookies (redacted), and Storage tabs + pure-Rust loopback CDP Attach (0 MB bundled engine)', note: 'Complete' },
+  { key: 'Phase 9 · Complete Core DevTools', value: `Node Inspector & CSS selector copy, Console search/clear/copy/live JS Evaluate + Log.entryAdded, Network probe/cURL/failures/scope filters, Cookie audit drawer & remediation copy, Storage keys/IndexedDB/CacheStorage/SW/Quota & localStorage manager — synced v${APP_INFO.fullVersion}`, note: 'Complete' },
 ];
 
 const ARCHITECTURE_ROWS = [
   { key: 'Main Project', value: `${APP_INFO.mainFolder} (${APP_INFO.mainStack}, ${APP_INFO.license} License)`, note: 'Windows App' },
-  { key: 'Current Version', value: `${APP_INFO.fullVersion} (major-update.new-feature.fix-bug)`, note: 'SemVer' },
+  { key: 'Current Version', value: `${APP_INFO.fullVersion} (major.feature.fix)`, note: 'SemVer' },
   { key: 'Setup Installer', value: APP_INFO.windowsSetupExe, note: 'Inno Setup' },
   { key: 'Portable Binary', value: APP_INFO.windowsPortableExe, note: 'Standalone' },
   { key: 'Global Styles', value: 'wedebug-native/ui/styles/global.slint · src/styles/global.css', note: 'Centralized' },
-  { key: 'Icon System', value: 'Remix Icon (icons.slint vector paths · remixicon CSS)', note: 'Apache-2.0' },
-  { key: 'Roadmap Status', value: `Alpha complete · Beta (${APP_INFO.roadmapFile}) active & complete`, note: 'v0.2.0-beta' },
+  { key: 'Icon System', value: 'App Icon SVG/ICO · Remix Icon (Apache-2.0)', note: 'External + Internal' },
+  { key: 'GitHub Tags', value: 'Always unique (vX.Y.Z or vX.Y.Z-b<run_number>)', note: 'Release CI' },
 ];
 
 function ProjectView({ accent, onAccentChange, isDark, onToggleTheme }: ModuleContextProps) {

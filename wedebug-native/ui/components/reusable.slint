@@ -66,41 +66,201 @@ export component ActionButton inherits Rectangle {
     }
 }
 
-// Reusable sidebar module navigation item driven by ModuleRegistry
-export component SidebarModuleButton inherits Rectangle {
-    in property <string> label;
-    in property <string> count;
-    in property <bool> active: false;
+// Reusable circular browser toolbar icon button (Back, Forward, Reload, Theme, Export)
+export component BrowserIconButton inherits Rectangle {
+    in property <string> icon-commands;
+    in property <color> icon-tint: Theme.text-secondary;
+    in property <bool> enabled: true;
+    in property <length> button-size: 30px;
+    in property <length> icon-size: 15px;
     callback clicked();
 
-    height: 36px;
-    border-radius: Theme.radius-md;
-    background: active
-        ? Theme.accent-soft
-        : (touch.has-hover ? Theme.bg-hover : transparent);
+    width: root.button-size;
+    height: root.button-size;
+    border-radius: root.button-size / 2;
+    background: (root.enabled && touch.has-hover) ? Theme.bg-hover : transparent;
+    opacity: root.enabled ? 1.0 : 0.38;
 
     HorizontalLayout {
-        padding-left: Theme.space-md;
-        padding-right: Theme.space-md;
-        spacing: Theme.space-sm;
+        alignment: center;
+        VerticalLayout {
+            alignment: center;
+            RemixIcon {
+                icon-commands: root.icon-commands;
+                icon-size: root.icon-size;
+                tint: (root.enabled && touch.has-hover) ? Theme.text-primary : root.icon-tint;
+            }
+        }
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Reusable browser tab in the top tab strip
+export component BrowserTab inherits Rectangle {
+    in property <int> tab-id;
+    in property <string> title;
+    in property <bool> active: false;
+    in property <bool> loading: false;
+    in property <bool> closable: true;
+    callback selected(int);
+    callback closed(int);
+
+    height: 30px;
+    min-width: 112px;
+    max-width: 220px;
+    horizontal-stretch: 1;
+    border-radius: Theme.radius-md;
+    background: root.active
+        ? Theme.bg-surface
+        : (tab-touch.has-hover ? Theme.bg-hover : transparent);
+
+    tab-touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.selected(root.tab-id); }
+    }
+
+    HorizontalLayout {
+        padding-left: Theme.space-sm + 2px;
+        padding-right: Theme.space-xs + 2px;
+        spacing: 6px;
+        alignment: stretch;
+
+        VerticalLayout {
+            alignment: center;
+            RemixIcon {
+                icon-commands: root.loading ? RemixIcons.refresh : RemixIcons.globe;
+                icon-size: 13px;
+                tint: root.active ? Theme.text-secondary : Theme.text-muted;
+            }
+        }
 
         Text {
-            text: root.label;
+            text: root.loading ? "Inspecting..." : root.title;
             font-family: Theme.font-sans;
-            font-size: Theme.font-base;
-            font-weight: active ? 600 : 500;
-            color: active ? Theme.accent : Theme.text-primary;
+            font-size: Theme.font-sm;
+            font-weight: root.active ? 600 : 400;
+            color: root.active ? Theme.text-primary : Theme.text-secondary;
             vertical-alignment: center;
             horizontal-stretch: 1;
             overflow: elide;
         }
 
-        if root.count != "": Text {
-            text: root.count;
-            font-family: Theme.font-mono;
+        if root.closable: VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 20px;
+                height: 20px;
+                border-radius: 10px;
+                background: close-touch.has-hover ? Theme.bg-hover : transparent;
+
+                VerticalLayout {
+                    alignment: center;
+                    HorizontalLayout {
+                        alignment: center;
+                        RemixIcon {
+                            icon-commands: RemixIcons.close;
+                            icon-size: 12px;
+                            tint: close-touch.has-hover ? Theme.text-primary : Theme.text-muted;
+                        }
+                    }
+                }
+
+                close-touch := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.closed(root.tab-id); }
+                }
+            }
+        }
+    }
+}
+
+// Reusable horizontal DevTools inspector tab with active bottom underline
+export component DevToolTab inherits Rectangle {
+    in property <string> label;
+    in property <string> count;
+    in property <bool> active: false;
+    callback clicked();
+
+    height: Theme.devtabs-height;
+    background: touch.has-hover && !root.active ? Theme.bg-hover : transparent;
+
+    VerticalLayout {
+        HorizontalLayout {
+            vertical-stretch: 1;
+            padding-left: Theme.space-md;
+            padding-right: Theme.space-md;
+            spacing: 5px;
+            alignment: center;
+
+            Text {
+                text: root.label;
+                font-family: Theme.font-sans;
+                font-size: Theme.font-sm;
+                font-weight: root.active ? 600 : 500;
+                color: root.active ? Theme.text-primary : Theme.text-secondary;
+                vertical-alignment: center;
+            }
+
+            if root.count != "": Text {
+                text: root.count;
+                font-family: Theme.font-mono;
+                font-size: 10.5px;
+                color: Theme.text-muted;
+                vertical-alignment: center;
+            }
+        }
+
+        Rectangle {
+            height: 2px;
+            background: root.active ? Theme.accent : transparent;
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Reusable clickable summary metric tile (jumps straight to related DevTools tab)
+export component MetricTile inherits Rectangle {
+    in property <string> label;
+    in property <string> value;
+    in property <color> value-color: Theme.text-primary;
+    callback clicked();
+
+    min-height: 54px;
+    horizontal-stretch: 1;
+    border-radius: Theme.radius-md;
+    background: touch.has-hover ? Theme.bg-surface-alt : transparent;
+
+    VerticalLayout {
+        padding-left: Theme.space-sm + 2px;
+        padding-right: Theme.space-sm + 2px;
+        padding-top: Theme.space-xs + 2px;
+        padding-bottom: Theme.space-xs + 2px;
+        alignment: center;
+        spacing: 2px;
+
+        Text {
+            text: root.label;
+            font-family: Theme.font-sans;
             font-size: Theme.font-xs;
-            color: active ? Theme.accent : Theme.text-muted;
-            vertical-alignment: center;
+            color: Theme.text-muted;
+            overflow: elide;
+        }
+        Text {
+            text: root.value;
+            font-family: Theme.font-mono;
+            font-size: Theme.font-md;
+            font-weight: 600;
+            color: root.value-color;
+            overflow: elide;
         }
     }
 

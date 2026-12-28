@@ -132,6 +132,55 @@ export interface ApiProbeResponse {
   bodyPreview: string;
 }
 
+export interface ElementNodeEntry {
+  tag: string;
+  id: string;
+  className: string;
+  attributes: string;
+  textPreview: string;
+  depth: number;
+}
+
+export interface NetworkRequestEntry {
+  kind: 'Document' | 'Redirect' | 'Script' | 'Stylesheet' | 'Image' | 'Preload' | 'Font';
+  method: string;
+  url: string;
+  status: string;
+  type: string;
+  sizeBytes: number | null;
+  scope: 'internal' | 'external';
+  note: string;
+}
+
+export interface CookieDetailEntry {
+  name: string;
+  valuePreview: string;
+  domain: string;
+  path: string;
+  expires: string;
+  maxAge: string;
+  httpOnly: boolean;
+  secure: boolean;
+  sameSite: string;
+  issues: string[];
+}
+
+export interface StorageAuditReport {
+  mode: 'static';
+  apisDetected: string[];
+  referencedKeys: string[];
+  hasServiceWorkerHint: boolean;
+  manifestUrl: string;
+  cookieHeaderCount: number;
+}
+
+export interface ConsoleSignalEntry {
+  level: 'error' | 'warn' | 'info' | 'log';
+  source: string;
+  message: string;
+  detail: string;
+}
+
 export interface InspectionReport {
   appVersion: string;
   source: 'live' | 'snapshot';
@@ -164,6 +213,11 @@ export interface InspectionReport {
   reduxToolkit: ReduxToolkitReport;
   lightroomTools: LightroomToolsReport;
   serverDebug: ServerDebugReport;
+  elementsTree: ElementNodeEntry[];
+  networkRequests: NetworkRequestEntry[];
+  cookies: CookieDetailEntry[];
+  storage: StorageAuditReport;
+  consoleEntries: ConsoleSignalEntry[];
 }
 
 export interface NativeFileSummary {
@@ -193,4 +247,16 @@ export interface SimulatorModule {
   getCount?: (report: InspectionReport | null) => string;
   requiresReport?: boolean;
   render: (props: ModuleContextProps) => ReactNode;
+}
+
+export interface BrowserTabState {
+  id: number;
+  title: string;
+  urlInput: string;
+  history: string[];
+  historyIndex: number;
+  activeModuleId: string;
+  report: InspectionReport | null;
+  isLoading: boolean;
+  error: string | null;
 }

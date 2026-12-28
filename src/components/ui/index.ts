@@ -1,3 +1,4 @@
+export { AppLogo } from './AppLogo';
 export { Button } from './Button';
 export { CodeViewer } from './CodeViewer';
 export { EmptyState } from './EmptyState';

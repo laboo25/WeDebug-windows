@@ -1,8 +1,8 @@
 # WeDebug (Native Windows App — Rust + Slint)
 
-**Version:** `0.2.0-beta`  
-**Setup Installer:** `WeDebug-v0.2.0-setup-x64.exe`  
-**Portable Executable:** `WeDebug-v0.2.0-portable-x64.exe`  
+**Version:** `0.7.0-beta`  
+**Setup Installer:** `WeDebug-v0.7.0-setup-x64.exe`  
+**Portable Executable:** `WeDebug-v0.7.0-portable-x64.exe`  
 **License:** MIT (100% free and open-source stack)
 
 This directory is the **main WeDebug project**. The React application in the repository root is strictly an interactive browser simulator that mirrors this architecture, registry, modules, and global styling tokens.
@@ -20,7 +20,7 @@ This directory is the **main WeDebug project**. The React application in the rep
    ```
 4. Build Windows Setup installer (optional, using free [Inno Setup 6](https://jrsoftware.org/isinfo.php)):
    ```powershell
-   & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /DAppVersion=0.2.0 installer\wedebug.iss
+   & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /DAppVersion=0.7.0 installer\wedebug.iss
    ```
 
 ## Automatic GitHub Release Builds (No Workflow Artifacts)

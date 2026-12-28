@@ -1,16 +1,19 @@
 import type { SimulatorModule } from '../core/types';
 import { assetsModule } from '../modules/AssetsModule';
+import { consoleModule } from '../modules/ConsoleModule';
+import { cookiesModule } from '../modules/CookiesModule';
 import { diagnosticsModule } from '../modules/DiagnosticsModule';
-import { domModule } from '../modules/DomModule';
-import { headersModule } from '../modules/HeadersModule';
+import { elementsModule } from '../modules/ElementsModule';
 import { lightroomToolsModule } from '../modules/LightroomToolsModule';
 import { nativeSourceModule } from '../modules/NativeSourceModule';
+import { networkModule } from '../modules/NetworkModule';
 import { overviewModule } from '../modules/OverviewModule';
 import { performanceModule } from '../modules/PerformanceModule';
 import { projectModule } from '../modules/ProjectModule';
 import { reactToolkitModule } from '../modules/ReactToolkitModule';
 import { reduxToolkitModule } from '../modules/ReduxToolkitModule';
 import { serverDebugModule } from '../modules/ServerDebugModule';
+import { storageModule } from '../modules/StorageModule';
 
 /**
  * Central Simulator Module Registry.
@@ -45,17 +48,20 @@ class ModuleRegistry {
 
 export const moduleRegistry = new ModuleRegistry();
 
-// Register Inspector modules (matches Rust modules/mod.rs)
+// Register Inspector modules in DevTools workflow order (matches Rust modules/mod.rs)
 moduleRegistry.register(overviewModule);
-moduleRegistry.register(headersModule);
-moduleRegistry.register(domModule);
+moduleRegistry.register(elementsModule);
+moduleRegistry.register(consoleModule);
+moduleRegistry.register(networkModule);
+moduleRegistry.register(cookiesModule);
+moduleRegistry.register(storageModule);
+moduleRegistry.register(diagnosticsModule);
 moduleRegistry.register(assetsModule);
+moduleRegistry.register(performanceModule);
 moduleRegistry.register(reactToolkitModule);
 moduleRegistry.register(reduxToolkitModule);
 moduleRegistry.register(lightroomToolsModule);
 moduleRegistry.register(serverDebugModule);
-moduleRegistry.register(diagnosticsModule);
-moduleRegistry.register(performanceModule);
 
 // Register Project modules
 moduleRegistry.register(nativeSourceModule);

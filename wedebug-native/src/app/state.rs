@@ -1,10 +1,120 @@
-use slint::{ModelRc, VecModel};
+use slint::{ModelRc, SharedString, VecModel};
 use crate::app::inspector::InspectionReport;
+use crate::core::cdp::CdpSnapshot;
 use crate::core::module::{AssetEntry, DiagnosticEntry, KeyValueEntry};
 use crate::registry::ModuleRegistry;
-use crate::{AssetRow, DiagnosticItem, KeyValueItem, MainWindow, ModuleNavItem};
+use crate::{
+    AssetRow, BrowserTabItem, DiagnosticItem, KeyValueItem, MainWindow, ModuleNavItem,
+};
 
-pub fn sync_nav_modules(window: &MainWindow, registry: &ModuleRegistry, report: Option<&InspectionReport>) {
+#[derive(Clone)]
+pub struct TabSession {
+    pub id: i32,
+    pub title: String,
+    pub url_input: String,
+    pub history: Vec<String>,
+    pub history_index: isize,
+    pub active_module: String,
+    pub report: Option<InspectionReport>,
+    pub is_loading: bool,
+    pub error_message: String,
+}
+
+impl TabSession {
+    pub fn new(id: i32) -> Self {
+        Self {
+            id,
+            title: "New Tab".to_string(),
+            url_input: String::new(),
+            history: Vec::new(),
+            history_index: -1,
+            active_module: "overview".to_string(),
+            report: None,
+            is_loading: false,
+            error_message: String::new(),
+        }
+    }
+
+    pub fn can_go_back(&self) -> bool {
+        self.history_index > 0
+    }
+
+    pub fn can_go_forward(&self) -> bool {
+        self.history_index >= 0 && (self.history_index as usize) + 1 < self.history.len()
+    }
+}
+
+const MAX_RECENT_URLS: usize = 6;
+
+pub struct BrowserState {
+    pub next_tab_id: i32,
+    pub tabs: Vec<TabSession>,
+    pub active_tab_id: i32,
+    pub recent_urls: Vec<String>,
+}
+
+impl BrowserState {
+    pub fn new() -> Self {
+        Self {
+            next_tab_id: 2,
+            tabs: vec![TabSession::new(1)],
+            active_tab_id: 1,
+            recent_urls: Vec::new(),
+        }
+    }
+
+    pub fn record_recent(&mut self, url: String) {
+        self.recent_urls.retain(|u| !u.eq_ignore_ascii_case(&url));
+        self.recent_urls.insert(0, url);
+        self.recent_urls.truncate(MAX_RECENT_URLS);
+    }
+
+    pub fn active_tab(&self) -> Option<&TabSession> {
+        self.tabs.iter().find(|t| t.id == self.active_tab_id).or_else(|| self.tabs.first())
+    }
+
+    pub fn active_tab_mut(&mut self) -> Option<&mut TabSession> {
+        let target_id = self.active_tab_id;
+        self.tabs.iter_mut().find(|t| t.id == target_id)
+    }
+
+    pub fn tab_mut(&mut self, id: i32) -> Option<&mut TabSession> {
+        self.tabs.iter_mut().find(|t| t.id == id)
+    }
+}
+
+pub fn extract_host_label(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return "New Tab".to_string();
+    }
+    let candidate = if trimmed.starts_with("http://") || trimmed.starts_with("https://") {
+        trimmed.to_string()
+    } else {
+        format!("https://{}", trimmed)
+    };
+    if let Ok(parsed) = url::Url::parse(&candidate) {
+        if let Some(host) = parsed.host_str() {
+            return host.trim_start_matches("www.").to_string();
+        }
+    }
+    trimmed.to_string()
+}
+
+pub fn normalize_url(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.starts_with("http://") || trimmed.starts_with("https://") {
+        trimmed.to_string()
+    } else {
+        format!("https://{}", trimmed)
+    }
+}
+
+pub fn sync_nav_modules(
+    window: &MainWindow,
+    registry: &ModuleRegistry,
+    report: Option<&InspectionReport>,
+) {
     let items: Vec<ModuleNavItem> = registry
         .list_meta()
         .into_iter()
@@ -25,27 +135,91 @@ pub fn sync_nav_modules(window: &MainWindow, registry: &ModuleRegistry, report: 
     window.set_nav_modules(ModelRc::new(VecModel::from(items)));
 }
 
+pub fn sync_browser_ui(window: &MainWindow, registry: &ModuleRegistry, state: &BrowserState) {
+    let tab_models: Vec<BrowserTabItem> = state
+        .tabs
+        .iter()
+        .map(|t| BrowserTabItem {
+            id: t.id,
+            title: t.title.clone().into(),
+            url: t.url_input.clone().into(),
+            active: t.id == state.active_tab_id,
+            loading: t.is_loading,
+        })
+        .collect();
+    window.set_browser_tabs(ModelRc::new(VecModel::from(tab_models)));
+
+    let recent_models: Vec<SharedString> = state
+        .recent_urls
+        .iter()
+        .map(|u| SharedString::from(u.as_str()))
+        .collect();
+    window.set_recent_urls(ModelRc::new(VecModel::from(recent_models)));
+
+    if let Some(tab) = state.active_tab() {
+        window.set_target_url(tab.url_input.clone().into());
+        window.set_active_module(tab.active_module.clone().into());
+        window.set_is_loading(tab.is_loading);
+        window.set_error_message(tab.error_message.clone().into());
+        window.set_can_go_back(tab.can_go_back());
+        window.set_can_go_forward(tab.can_go_forward());
+        window.set_is_secure(tab.url_input.trim().to_ascii_lowercase().starts_with("https://"));
+
+        if let Some(report) = tab.report.as_ref() {
+            apply_report(window, registry, report);
+        } else {
+            clear_report_view(window, registry);
+        }
+    }
+}
+
+fn clear_report_view(window: &MainWindow, registry: &ModuleRegistry) {
+    window.set_has_report(false);
+    window.set_page_title("".into());
+    window.set_final_url("".into());
+    window.set_metric_status("—".into());
+    window.set_status_code(0);
+    window.set_metric_ttfb("—".into());
+    window.set_metric_size("—".into());
+    window.set_metric_elements("—".into());
+    window.set_metric_issues("—".into());
+    window.set_issue_count(0);
+    window.set_cdp_status("".into());
+    sync_nav_modules(window, registry, None);
+}
+
 pub fn apply_report(window: &MainWindow, registry: &ModuleRegistry, report: &InspectionReport) {
     window.set_has_report(true);
     window.set_error_message("".into());
     window.set_page_title(report.page_title.clone().into());
     window.set_final_url(report.final_url.clone().into());
     window.set_metric_status(format!("{}", report.status_code).into());
+    window.set_status_code(report.status_code as i32);
     window.set_metric_ttfb(format!("{} ms", report.ttfb_ms).into());
     window.set_metric_size(format!("{:.1} KB", report.transfer_bytes as f64 / 1024.0).into());
     window.set_metric_elements(report.dom_element_count.to_string().into());
     window.set_metric_issues(report.issue_count.to_string().into());
+    window.set_issue_count(report.issue_count as i32);
 
     sync_nav_modules(window, registry, Some(report));
 
     if let Some(m) = report.modules.get("overview") {
         window.set_overview_items(to_kv_model(&m.key_values));
     }
-    if let Some(m) = report.modules.get("headers") {
-        window.set_header_items(to_kv_model(&m.key_values));
+    if let Some(m) = report.modules.get("elements") {
+        window.set_elements_items(to_kv_model(&m.key_values));
     }
-    if let Some(m) = report.modules.get("dom") {
-        window.set_dom_items(to_kv_model(&m.key_values));
+    if let Some(m) = report.modules.get("console") {
+        window.set_console_items(to_diag_model(&m.diagnostics));
+    }
+    if let Some(m) = report.modules.get("network") {
+        window.set_network_items(to_kv_model(&m.key_values));
+    }
+    if let Some(m) = report.modules.get("cookies") {
+        window.set_cookies_items(to_kv_model(&m.key_values));
+    }
+    if let Some(m) = report.modules.get("storage") {
+        window.set_storage_items(to_kv_model(&m.key_values));
     }
     if let Some(m) = report.modules.get("assets") {
         window.set_asset_items(to_asset_model(&m.assets));
@@ -68,6 +242,39 @@ pub fn apply_report(window: &MainWindow, registry: &ModuleRegistry, report: &Ins
     if let Some(m) = report.modules.get("server-debug") {
         window.set_server_items(to_kv_model(&m.key_values));
     }
+}
+
+pub fn apply_cdp_snapshot(window: &MainWindow, snap: &CdpSnapshot) {
+    window.set_has_report(true);
+    window.set_error_message("".into());
+    if !snap.target_title.is_empty() {
+        window.set_page_title(snap.target_title.clone().into());
+    }
+    if !snap.target_url.is_empty() {
+        window.set_final_url(snap.target_url.clone().into());
+        window.set_target_url(snap.target_url.clone().into());
+    }
+    if !snap.elements_entries.is_empty() {
+        window.set_elements_items(to_kv_model(&snap.elements_entries));
+    }
+    if !snap.console_entries.is_empty() {
+        window.set_console_items(to_diag_model(&snap.console_entries));
+    }
+    if !snap.network_entries.is_empty() {
+        window.set_network_items(to_kv_model(&snap.network_entries));
+    }
+    if !snap.cookie_entries.is_empty() {
+        window.set_cookies_items(to_kv_model(&snap.cookie_entries));
+    }
+    if !snap.storage_entries.is_empty() {
+        window.set_storage_items(to_kv_model(&snap.storage_entries));
+    }
+    let status_label = if snap.target_origin.is_empty() {
+        format!("Live CDP: {}", snap.target_title)
+    } else {
+        format!("Live CDP: {} ({})", snap.target_title, snap.target_origin)
+    };
+    window.set_cdp_status(status_label.into());
 }
 
 fn to_kv_model(rows: &[KeyValueEntry]) -> ModelRc<KeyValueItem> {

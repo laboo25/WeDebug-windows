@@ -1,12 +1,13 @@
 # WeDebug — Beta Version Roadmap (`beta-version.md`)
 
-**Current Version:** `0.2.0-beta`  
-**Previous Version:** `0.1.0-alpha` (all alpha phases complete in `alpha-version.md`)  
-**Version Bump Policy:** `major-update.new-feature.fix-bug`  
+**Current Version:** `0.7.0-beta`  
+**Previous Version:** `0.6.0-beta`  
+**Version Structure:** `major update.add new feature.fix bugs`  
+**GitHub Tag Policy:** Always unique (`v<version>`, automatically appending `-b<run_number>` if that tag already exists remotely)  
 **Main Project:** `wedebug-native/` (Rust + Slint, MIT License)  
 **Release Files (GitHub Release — no workflow artifact upload):**  
-- Setup Installer: `WeDebug-v0.2.0-setup-x64.exe`  
-- Portable Executable: `WeDebug-v0.2.0-portable-x64.exe`
+- Setup Installer: `WeDebug-v0.7.0-setup-x64.exe`  
+- Portable Executable: `WeDebug-v0.7.0-portable-x64.exe`
 
 ## Beta Phases Status
 
@@ -16,4 +17,44 @@
 | Phase 2 | Redux Toolkit & State Inspector | Complete | Detects and safely parses preloaded/hydration JSON state (`__NEXT_DATA__`, `__INITIAL_STATE__`, `__PRELOADED_STATE__`, `__NUXT__`, Redux/Zustand/Pinia markers) with slice breakdown. |
 | Phase 3 | Lightroom Media & Audit Tools | Complete | Real rule-based audit across Media/Images, Typography, Color Tokens, Responsive Viewport, SEO, Accessibility, and Best Practices (no fake scores). |
 | Phase 4 | Server, Runtime & API Probe | Complete | Detects origin servers/runtimes (Node/Express, Nginx, Cloudflare, ASP.NET, Django, etc.), inspects cookie flags, CORS, caching, and supports live `GET`/`HEAD`/`OPTIONS` endpoint probing. |
-| Phase 5 | Version Sync & Release Build | Complete | Synced `0.2.0-beta` across `Cargo.toml`, `package.json`, UI, `server.ts`, `installer/wedebug.iss`, and `.github/workflows/release.yml` publishing Setup + Portable EXEs directly to GitHub Releases. |
+| Phase 5 | App Icon, Minimal UI & Unique Release Tags | Complete | Added external/internal robot SVG icon (`app-icon.svg` + CI `.ico`), refined minimal neutral theme, synced `0.3.0-beta`, and enforced unique GitHub Release tags in `.github/workflows/release.yml`. |
+| Phase 6 | Browser-like UI & Multi-Tab Navigation | Complete | Redesigned both the native Rust + Slint app and simulator with browser tabs (`+`, switch, close), Back/Forward/Reload, rounded omnibox, horizontal DevTools tabs, and a minimal start page (bookmarks removed). |
+| Phase 7 | UX-Friendly Debug Workflow | Complete | Added explicit `Inspect` & clear-URL (`×`) controls, 2px loading bar, clickable metric jump strip with semantic Status/Findings colors, debugger-first tab ordering, `Diagnostics` issue highlight, `Retry` button, `Recent inspections` history, `Ctrl+K` focus shortcut, and export toast feedback (`0.5.0-beta`). |
+| Phase 8 | Lightweight DevTools & Loopback CDP Attach | Complete | Added `Elements`, `Console`, `Network`, `Cookies` (redacted), and `Storage` tabs plus pure-Rust loopback CDP Attach (`tokio-tungstenite`, 0 MB bundled browser engine) in `wedebug-native/` (`0.6.0-beta`). |
+| Phase 9 | Complete Core DevTools Suite | Complete | Finished Node Inspector & CSS selector copy, Console search/clear/copy & live CDP JS Evaluate + `Log.entryAdded`, Network Request Inspector + live probe + cURL + `loadingFailed`, Cookie Audit Drawer & remediation copy, Storage keys/IndexedDB/CacheStorage/SW/Quota & WeDebug `localStorage` manager (`0.7.0-beta`). |
+
+## Version-by-Version Change Log
+
+> Full detailed changelog lives in [`CHANGELOG.md`](./CHANGELOG.md). Every future version update must update both `beta-version.md` and `CHANGELOG.md`.
+
+### `0.7.0-beta` (Current — New Feature)
+- **Added:** Interactive Elements Node Inspector + CSS selector/HTML copy + depth filter + cross-tab search; Console search/clear/copy, configurable Edge/Chrome/Brave CDP launch builder, native `Log.entryAdded` (CORS/CSP/network errors), stack trace lines, custom CDP port input, `Detach`, and live JS Evaluate bar; Network scope/kind filters, Request Inspector drawer, Copy URL/cURL, live `/api/probe`, JSON export, native HTTP method/size/`Network.loadingFailed`; Cookie filter/search, Security Audit drawer, hardened `Set-Cookie` recommendation, redacted JSON export, native cookie size/lifetime; Storage multi-tab UI (`Overview`, `Referenced Keys`, `PWA & Cache`, `App Local Storage` manager) and native `IndexedDB`, `Cache Storage`, Service Workers, key byte sizes, and `Storage.getUsageAndQuota`.
+- **Changed:** Bumped all version strings and EXE filenames to `0.7.0`.
+
+### `0.6.0-beta` (New Feature)
+- **Added:** 5 unified DevTools tabs (`Elements`, `Console`, `Network`, `Cookies`, `Storage`) in both `wedebug-native/` (Rust + Slint) and the simulator, plus pure-Rust loopback CDP Attach (`wedebug-native/src/core/cdp.rs`, `tokio-tungstenite`) connecting to the user's existing Edge/Chrome/WebView2 `--remote-debugging-port=9222` with **0 MB bundled browser engine**. Cookie values and storage values are redacted/omitted for privacy.
+- **Changed:** Upgraded flat `Headers` and `DOM` tabs into `Network` and `Elements` (removing duplicate simulator `HeadersModule.tsx` & `DomModule.tsx`), updated metric strip jump targets, and bumped all version strings and EXE filenames to `0.6.0`.
+
+### `0.5.0-beta` (New Feature)
+- **Added:** Inline `Inspect` button and 1-click clear-URL (`×`) button in the omnibox, 2px browser loading progress bar, clickable summary metric tiles (`Status`→Headers, `TTFB`→Performance, `Transfer`→Assets, `DOM Nodes`→DOM, `Findings`→Diagnostics) with semantic ok/warn/error tones, `Retry` action on errors, `Recent inspections` history with `Clear` button, `Ctrl+K`/`Cmd+K` address bar focus shortcut (simulator), and export confirmation toast.
+- **Changed:** Reordered DevTools tabs into debugger-first sequence (`Overview`, `Diagnostics`, `Headers`, `DOM`, `Assets`, `Performance`, `React`, `Redux`, `Lightroom`, `Server`) in both `wedebug-native/` and the simulator; highlighted `Diagnostics` tab count when issues exist. Bumped all version strings and EXE filenames to `0.5.0`.
+
+### `0.4.1-beta` (Cleanup / Fix)
+- **Removed:** Bookmarks bar, omnibox bookmark star toggle, `bookmarks` state / `localStorage` persistence, `BookmarkButton` / `BookmarkItem` / `BookmarkEntry`, unused `star` / `star-fill` / `bookmark` icons, unused `--wd-bookmarks-height` / `bookmarks-height` theme tokens, and consumer-browser shortcut tiles from the New Tab screen in both `wedebug-native/` (Rust + Slint) and the simulator.
+- **Changed:** Kept strictly debugger-essential browser chrome: multi-tab bar (`+`, switch, close), Back/Forward/Reload history, rounded URL omnibox with HTTPS lock/globe indicator & response status/TTFB, Light/Dark theme toggle, Export JSON, horizontal DevTools tabs, and a minimal start screen. Bumped all version strings and EXE filenames to `0.4.1`.
+
+### `0.4.0-beta` (New Feature)
+- **Added:** Multi-tab browser UI (`+` new tab, switch, close), Back/Forward/Reload history navigation, rounded omnibox with HTTPS lock/globe icon and bookmark star, bookmarks bar, horizontal DevTools tabs, New Tab start page, and browser Remix Icons in both `wedebug-native/` (Rust + Slint) and the simulator.
+- **Changed:** Replaced `TopBar` + `Sidebar` with reusable `BrowserChrome` + `DevToolsTabs` (and matching Slint components `BrowserTab`, `BrowserIconButton`, `BookmarkButton`, `DevToolTab`); bumped all version strings and EXE filenames to `0.4.0`.
+- **Fixed:** Clipped long URLs inside the Slint omnibox container, centered the tab close circle vertically, and removed invalid `padding-right` on Slint `Text`.
+
+### `0.3.0-beta` (New Feature / Fix)
+- **Added:** Custom robot SVG app icon (external + internal), CI `.ico` conversion + embedding via `winresource` and Inno Setup, and always-unique GitHub Release tags (`v<version>` or `v<version>-b<run_number>`).
+- **Changed:** Switched simulator to Remix Icon and refined dark/light theme to a minimal flat neutral workbench.
+- **Fixed:** Kept Light/Dark theme toggle always visible on all widths; fixed `release.yml` triggers/flags and Slint `Image` vertical centering.
+
+### `0.2.0-beta` (New Feature)
+- **Added:** React Toolkit, Redux Toolkit & State Inspector, Lightroom Tools & Media Audit, Server & Runtime Debugger with `/api/probe`, Inno Setup 6 installer script, and direct GitHub Release publishing (Setup + Portable EXE, no workflow artifacts).
+
+### `0.1.0-alpha` (Initial Release)
+- **Added:** Modular Rust + Slint main project (`wedebug-native/`), matching React simulator, `ModuleRegistry`, centralized theme variables, SSRF-safe inspector backend, core modules (Overview, Headers, DOM, Assets, Diagnostics, Performance), JSON export, and initial release CI. See [`alpha-version.md`](./alpha-version.md).

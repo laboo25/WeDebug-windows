@@ -5,9 +5,6 @@ on:
     branches:
       - main
       - master
-    paths:
-      - "wedebug-native/**"
-      - ".github/workflows/release.yml"
     tags:
       - "v*.*.*"
   workflow_dispatch:
@@ -34,7 +31,7 @@ jobs:
         with:
           workspaces: wedebug-native
 
-      - name: Read latest version from wedebug-native/Cargo.toml
+      - name: Read latest version & compute unique GitHub tag
         id: version
         shell: pwsh
         run: |
@@ -47,15 +44,50 @@ jobs:
             throw "Could not parse version from $cargoPath"
           }
           $ver = $match.Matches[0].Groups[1].Value
+          $baseTag = "v$ver"
+          $existingTags = @(git ls-remote --tags origin "refs/tags/$baseTag*" 2>$null | ForEach-Object {
+            if ($_ -match 'refs/tags/([^\^]+)') { $matches[1] }
+          })
+
+          if ($existingTags -notcontains $baseTag) {
+            $tag = $baseTag
+          } else {
+            $candidate = "$baseTag-b${{ github.run_number }}"
+            if ($existingTags -contains $candidate) {
+              $candidate = "$baseTag-b${{ github.run_number }}-${{ github.run_attempt }}"
+            }
+            $tag = $candidate
+          }
+
           $portable = "WeDebug-v$ver-portable-x64.exe"
           $setup = "WeDebug-v$ver-setup-x64.exe"
           "value=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-          "tag=v$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
           "portable=$portable" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
           "setup=$setup" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
           Write-Host "Version: $ver"
+          Write-Host "Unique GitHub Tag: $tag"
           Write-Host "Portable: $portable"
           Write-Host "Setup: $setup"
+
+      - name: Generate multi-size Windows icon (.ico) from app-icon.svg
+        shell: pwsh
+        run: |
+          $root = "${{ github.workspace }}"
+          $svg = Join-Path $root "wedebug-native/assets/app-icon.svg"
+          $ico = Join-Path $root "wedebug-native/assets/app-icon.ico"
+          if (-not (Test-Path $svg)) {
+            throw "App icon SVG not found at $svg"
+          }
+          if (-not (Get-Command magick -ErrorAction SilentlyContinue)) {
+            choco install imagemagick -y --no-progress
+            $env:Path = [System.Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [System.Environment]::GetEnvironmentVariable("Path","User")
+          }
+          magick -background none -density 384 "$svg" -define icon:auto-resize=256,128,64,48,32,16 "$ico"
+          if (-not (Test-Path $ico)) {
+            throw "Failed to generate Windows icon at $ico"
+          }
+          Write-Host "Generated $ico"
 
       - name: Build WeDebug release executable (Rust + Slint)
         working-directory: wedebug-native
@@ -81,6 +113,7 @@ jobs:
           $srcExe = Join-Path $nativeDir "target/x86_64-pc-windows-msvc/release/wedebug.exe"
           $distDir = Join-Path $nativeDir "dist"
           $issPath = Join-Path $nativeDir "installer/wedebug.iss"
+          $icoPath = Join-Path $nativeDir "assets/app-icon.ico"
 
           if (-not (Test-Path $srcExe)) {
             throw "Compiled executable not found at $srcExe"
@@ -88,15 +121,16 @@ jobs:
 
           New-Item -ItemType Directory -Force -Path $distDir | Out-Null
 
-          # 1. Portable executable
+          # 1. Portable executable (with embedded Windows icon)
           $portableOut = Join-Path $distDir "${{ steps.version.outputs.portable }}"
           Copy-Item -Path $srcExe -Destination $portableOut -Force
 
-          # 2. Setup installer executable via Inno Setup
+          # 2. Setup installer executable via Inno Setup (with installer icon)
           & "$env:ISCC" `
             "/DAppVersion=${{ steps.version.outputs.value }}" `
             "/DSourceExe=$srcExe" `
             "/DOutputDir=$distDir" `
+            "/DSetupIcon=$icoPath" `
             "$issPath"
           if ($LASTEXITCODE -ne 0) {
             throw "Inno Setup compilation failed with exit code $LASTEXITCODE"
@@ -117,7 +151,7 @@ jobs:
           tag_name: ${{ steps.version.outputs.tag }}
           name: WeDebug ${{ steps.version.outputs.tag }}
           generate_release_notes: true
-          make_latest: true
+          make_latest: "true"
           files: |
             wedebug-native/dist/${{ steps.version.outputs.setup }}
             wedebug-native/dist/${{ steps.version.outputs.portable }}

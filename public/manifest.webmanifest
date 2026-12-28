@@ -1,0 +1,17 @@
+{
+  "name": "WeDebug",
+  "short_name": "WeDebug",
+  "description": "Free and open-source Windows website debugging workbench built with Rust and Slint.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0b0b0e",
+  "theme_color": "#5B8CFF",
+  "icons": [
+    {
+      "src": "/app-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

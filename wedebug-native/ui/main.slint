@@ -1,51 +1,84 @@
-import { LineEdit, ScrollView } from "std-widgets.slint";
-import { Theme, ModuleNavItem, KeyValueItem, DiagnosticItem, AssetRow } from "styles/global.slint";
+import { ScrollView } from "std-widgets.slint";
+import {
+    Theme,
+    BrowserTabItem,
+    ModuleNavItem,
+    KeyValueItem,
+    DiagnosticItem,
+    AssetRow,
+} from "styles/global.slint";
 import { RemixIcons } from "styles/icons.slint";
 import {
+    RemixIcon,
     ActionButton,
-    SidebarModuleButton,
+    BrowserIconButton,
+    BrowserTab,
+    DevToolTab,
+    MetricTile,
     SectionHeading,
     KeyValueRow,
     DiagnosticRow,
-    EmptyState,
 } from "components/reusable.slint";
 
-export { Theme, ModuleNavItem, KeyValueItem, DiagnosticItem, AssetRow }
+export {
+    Theme,
+    BrowserTabItem,
+    ModuleNavItem,
+    KeyValueItem,
+    DiagnosticItem,
+    AssetRow,
+}
 
 export component MainWindow inherits Window {
-    title: "WeDebug — Website Debugger (v0.2.0-beta)";
+    title: "WeDebug — Website Debugger (v0.7.0-beta)";
+    icon: @image-url("../assets/app-icon.svg");
     min-width: 420px;
     min-height: 540px;
     preferred-width: 1280px;
-    preferred-height: 780px;
-    background: Theme.bg-canvas;
+    preferred-height: 800px;
+    background: Theme.bg-surface;
 
-    // Responsive layout flag driven by centralized Theme breakpoint variable
     property <bool> is-compact: root.width < Theme.bp-compact;
 
-    // App version & state bridged from Rust core/version.rs & app/state.rs
-    in property <string> app-version: "0.2.0-beta";
-    in-out property <string> target-url: "https://example.com";
+    // Version & active debugger tab state bridged from Rust
+    in property <string> app-version: "0.7.0-beta";
+    in property <[BrowserTabItem]> browser-tabs: [];
+    in property <[string]> recent-urls: [];
+    in property <bool> can-go-back: false;
+    in property <bool> can-go-forward: false;
+    in property <bool> is-secure: false;
+
+    in-out property <string> target-url: "";
+    in-out property <string> cdp-port: "9222";
+    in-out property <string> console-expr: "";
     in-out property <string> active-module: "overview";
     in-out property <bool> is-loading: false;
-    in property <string> status-summary: "Ready · Enter any public http(s) URL to inspect.";
+    in property <bool> is-cdp-busy: false;
+    in property <bool> is-eval-busy: false;
+    in property <string> cdp-status: "";
+    in property <string> status-summary: "";
     in property <string> error-message: "";
     in property <bool> has-report: false;
 
-    // Top-level summary metrics
+    // Summary metrics for active tab
     in property <string> metric-status: "—";
+    in property <int> status-code: 0;
     in property <string> metric-ttfb: "—";
     in property <string> metric-size: "—";
     in property <string> metric-elements: "—";
     in property <string> metric-issues: "—";
+    in property <int> issue-count: 0;
     in property <string> page-title: "";
     in property <string> final-url: "";
 
-    // Registry-driven module navigation & active panel data
+    // Registry-driven DevTools modules & panel data
     in property <[ModuleNavItem]> nav-modules: [];
     in property <[KeyValueItem]> overview-items: [];
-    in property <[KeyValueItem]> header-items: [];
-    in property <[KeyValueItem]> dom-items: [];
+    in property <[KeyValueItem]> elements-items: [];
+    in property <[DiagnosticItem]> console-items: [];
+    in property <[KeyValueItem]> network-items: [];
+    in property <[KeyValueItem]> cookies-items: [];
+    in property <[KeyValueItem]> storage-items: [];
     in property <[AssetRow]> asset-items: [];
     in property <[DiagnosticItem]> diagnostic-items: [];
     in property <[KeyValueItem]> performance-items: [];
@@ -54,135 +87,292 @@ export component MainWindow inherits Window {
     in property <[KeyValueItem]> lightroom-items: [];
     in property <[KeyValueItem]> server-items: [];
 
+    // Debugger navigation & tab callbacks handled in Rust main.rs
     callback inspect-url(string);
+    callback attach-cdp();
+    callback detach-cdp();
+    callback eval-cdp(string);
+    callback clear-console();
+    callback url-edited(string);
+    callback clear-url();
+    callback clear-history();
     callback select-module(string);
     callback export-json();
     callback toggle-theme();
+    callback new-tab();
+    callback select-tab(int);
+    callback close-tab(int);
+    callback go-back();
+    callback go-forward();
+    callback reload-tab();
 
     VerticalLayout {
-        // Top Workbench Bar (Single row, adapts cleanly when snapped narrow)
+        // 1. Debugger Tab Strip
         Rectangle {
-            height: Theme.topbar-height;
-            background: Theme.bg-surface;
+            height: Theme.tabbar-height;
+            background: Theme.bg-chrome;
 
-            VerticalLayout {
+            HorizontalLayout {
+                padding-left: Theme.space-sm;
+                padding-right: Theme.space-sm;
+                padding-top: 4px;
+                padding-bottom: 4px;
+                spacing: 6px;
+                alignment: start;
+
+                // App icon on tab strip
                 HorizontalLayout {
-                    padding-left: is-compact ? Theme.space-sm : Theme.space-lg;
-                    padding-right: is-compact ? Theme.space-sm : Theme.space-lg;
-                    spacing: is-compact ? Theme.space-sm : Theme.space-md;
-                    alignment: stretch;
+                    spacing: 6px;
+                    padding-left: 4px;
+                    padding-right: 4px;
+                    alignment: start;
+
+                    VerticalLayout {
+                        alignment: center;
+                        Image {
+                            source: @image-url("../assets/app-icon.svg");
+                            width: 20px;
+                            height: 20px;
+                        }
+                    }
 
                     if !is-compact: Text {
                         text: "WeDebug";
                         font-family: Theme.font-sans;
-                        font-size: Theme.font-lg;
-                        font-weight: 700;
+                        font-size: Theme.font-sm;
+                        font-weight: 600;
                         color: Theme.text-primary;
                         vertical-alignment: center;
-                        min-width: 96px;
-                    }
-
-                    LineEdit {
-                        horizontal-stretch: 1;
-                        text <=> root.target-url;
-                        placeholder-text: "https://example.com";
-                        font-size: Theme.font-base;
-                        accepted(text) => { root.inspect-url(text); }
-                    }
-
-                    ActionButton {
-                        label: is-compact ? "" : (root.is-loading ? "Checking..." : "Inspect");
-                        icon-commands: RemixIcons.search;
-                        min-width: is-compact ? 38px : 96px;
-                        primary: true;
-                        enabled: !root.is-loading;
-                        clicked => { root.inspect-url(root.target-url); }
-                    }
-
-                    // Theme toggle is ALWAYS visible on both desktop and compact Windows panes
-                    ActionButton {
-                        label: is-compact ? "" : (Theme.dark-mode ? "Light" : "Dark");
-                        icon-commands: Theme.dark-mode ? RemixIcons.sun : RemixIcons.moon;
-                        min-width: is-compact ? 38px : 84px;
-                        clicked => { root.toggle-theme(); }
-                    }
-
-                    if !is-compact: ActionButton {
-                        label: "Export JSON";
-                        icon-commands: RemixIcons.download;
-                        enabled: root.has-report;
-                        clicked => { root.export-json(); }
                     }
                 }
 
+                // Dynamic debugger tabs
+                for tab in root.browser-tabs: BrowserTab {
+                    tab-id: tab.id;
+                    title: tab.title;
+                    active: tab.active;
+                    loading: tab.loading;
+                    closable: root.browser-tabs.length > 1;
+                    selected(id) => { root.select-tab(id); }
+                    closed(id) => { root.close-tab(id); }
+                }
+
+                // New tab (+) button
+                BrowserIconButton {
+                    icon-commands: RemixIcons.plus;
+                    icon-size: 16px;
+                    button-size: 28px;
+                    clicked => { root.new-tab(); }
+                }
+
+                Rectangle { horizontal-stretch: 1; }
+            }
+        }
+
+        // 2. UX-Friendly Navigation & URL Omnibox Toolbar
+        Rectangle {
+            height: Theme.navbar-height;
+            background: Theme.bg-surface;
+
+            VerticalLayout {
+                HorizontalLayout {
+                    vertical-stretch: 1;
+                    padding-left: Theme.space-sm;
+                    padding-right: Theme.space-sm;
+                    spacing: is-compact ? Theme.space-xs : Theme.space-sm;
+                    alignment: stretch;
+
+                    // Back / Forward / Reload
+                    HorizontalLayout {
+                        spacing: 2px;
+                        alignment: center;
+
+                        BrowserIconButton {
+                            icon-commands: RemixIcons.arrow-left;
+                            enabled: root.can-go-back;
+                            clicked => { root.go-back(); }
+                        }
+
+                        if !is-compact: BrowserIconButton {
+                            icon-commands: RemixIcons.arrow-right;
+                            enabled: root.can-go-forward;
+                            clicked => { root.go-forward(); }
+                        }
+
+                        BrowserIconButton {
+                            icon-commands: RemixIcons.refresh;
+                            enabled: !root.is-loading && root.target-url != "";
+                            clicked => { root.reload-tab(); }
+                        }
+                    }
+
+                    // Rounded URL Omnibox (protocol indicator + URL input + response readout + clear)
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: center;
+
+                        Rectangle {
+                            height: 32px;
+                            border-radius: Theme.radius-omnibox;
+                            background: Theme.bg-omnibox;
+                            border-width: 1px;
+                            border-color: omnibox-input.has-focus ? Theme.border-strong : transparent;
+
+                            HorizontalLayout {
+                                padding-left: 12px;
+                                padding-right: 6px;
+                                spacing: 8px;
+                                alignment: stretch;
+
+                                VerticalLayout {
+                                    alignment: center;
+                                    RemixIcon {
+                                        icon-commands: root.is-secure ? RemixIcons.lock : RemixIcons.globe;
+                                        icon-size: 13px;
+                                        tint: root.is-secure ? Theme.status-ok : Theme.text-muted;
+                                    }
+                                }
+
+                                Rectangle {
+                                    horizontal-stretch: 1;
+                                    clip: true;
+
+                                    if root.target-url == "": Text {
+                                        text: "Enter website or API URL...";
+                                        font-family: Theme.font-mono;
+                                        font-size: Theme.font-sm;
+                                        color: Theme.text-muted;
+                                        vertical-alignment: center;
+                                        width: parent.width;
+                                        height: parent.height;
+                                    }
+
+                                    omnibox-input := TextInput {
+                                        text <=> root.target-url;
+                                        font-family: Theme.font-mono;
+                                        font-size: Theme.font-sm;
+                                        color: Theme.text-primary;
+                                        vertical-alignment: center;
+                                        single-line: true;
+                                        width: parent.width;
+                                        height: parent.height;
+                                        edited => { root.url-edited(self.text); }
+                                        accepted => { root.inspect-url(self.text); }
+                                    }
+                                }
+
+                                if !is-compact && root.has-report && !root.is-loading: Text {
+                                    text: root.metric-status + " · " + root.metric-ttfb;
+                                    font-family: Theme.font-mono;
+                                    font-size: Theme.font-xs;
+                                    color: Theme.text-muted;
+                                    vertical-alignment: center;
+                                }
+
+                                if root.target-url != "": VerticalLayout {
+                                    alignment: center;
+                                    BrowserIconButton {
+                                        icon-commands: RemixIcons.close;
+                                        icon-size: 12px;
+                                        button-size: 22px;
+                                        clicked => { root.clear-url(); }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Explicit Inspect & Lightweight CDP Attach controls on medium/desktop widths
+                    if !is-compact: VerticalLayout {
+                        alignment: center;
+                        HorizontalLayout {
+                            spacing: 6px;
+                            alignment: center;
+
+                            ActionButton {
+                                label: root.is-loading ? "Checking..." : "Inspect";
+                                height: 30px;
+                                min-width: 72px;
+                                primary: true;
+                                enabled: !root.is-loading && root.target-url != "";
+                                clicked => { root.inspect-url(root.target-url); }
+                            }
+
+                            Rectangle {
+                                width: 54px;
+                                height: 30px;
+                                border-radius: Theme.radius-sm;
+                                background: Theme.bg-omnibox;
+                                border-width: 1px;
+                                border-color: cdp-port-input.has-focus ? Theme.border-strong : Theme.border-subtle;
+                                clip: true;
+
+                                cdp-port-input := TextInput {
+                                    text <=> root.cdp-port;
+                                    font-family: Theme.font-mono;
+                                    font-size: Theme.font-xs;
+                                    color: Theme.text-primary;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                    single-line: true;
+                                    width: parent.width;
+                                    height: parent.height;
+                                }
+                            }
+
+                            ActionButton {
+                                label: root.is-cdp-busy ? "Attaching..." : "Attach CDP";
+                                height: 30px;
+                                min-width: 84px;
+                                enabled: !root.is-cdp-busy;
+                                clicked => { root.attach-cdp(); }
+                            }
+                        }
+                    }
+
+                    // Theme Toggle (always visible) + Export JSON
+                    HorizontalLayout {
+                        spacing: 2px;
+                        alignment: center;
+
+                        BrowserIconButton {
+                            icon-commands: Theme.dark-mode ? RemixIcons.sun : RemixIcons.moon;
+                            clicked => { root.toggle-theme(); }
+                        }
+
+                        if !is-compact: BrowserIconButton {
+                            icon-commands: RemixIcons.download;
+                            enabled: root.has-report;
+                            clicked => { root.export-json(); }
+                        }
+                    }
+                }
+
+                // 2px browser loading progress strip
                 Rectangle {
-                    height: 1px;
-                    background: Theme.border-subtle;
+                    height: root.is-loading ? 2px : 1px;
+                    background: root.is-loading ? Theme.accent : Theme.border-subtle;
                 }
             }
         }
 
-        // Compact horizontal module strip when window width < Theme.bp-compact
-        if is-compact: Rectangle {
-            height: 44px;
-            background: Theme.bg-surface;
+        // 3. Horizontal DevTools Module Tab Bar
+        Rectangle {
+            height: Theme.devtabs-height + 1px;
+            background: Theme.bg-surface-alt;
 
             VerticalLayout {
                 ScrollView {
+                    vertical-stretch: 1;
                     horizontal-scrollbar-policy: as-needed;
                     vertical-scrollbar-policy: always-off;
 
                     HorizontalLayout {
-                        padding-left: Theme.space-sm;
-                        padding-right: Theme.space-sm;
-                        spacing: Theme.space-xs;
+                        padding-left: Theme.space-xs;
+                        padding-right: Theme.space-xs;
                         alignment: start;
 
-                        for item in root.nav-modules: SidebarModuleButton {
-                            label: item.label;
-                            count: "";
-                            active: root.active-module == item.id;
-                            clicked => {
-                                root.active-module = item.id;
-                                root.select-module(item.id);
-                            }
-                        }
-                    }
-                }
-
-                Rectangle {
-                    height: 1px;
-                    background: Theme.border-subtle;
-                }
-            }
-        }
-
-        // Main Split Workspace (Sidebar Registry + Inspector Canvas)
-        HorizontalLayout {
-            vertical-stretch: 1;
-
-            // Left Registry Sidebar (desktop & medium widths)
-            if !is-compact: Rectangle {
-                width: Theme.sidebar-width;
-                background: Theme.bg-surface;
-
-                HorizontalLayout {
-                    VerticalLayout {
-                        padding: Theme.space-md;
-                        spacing: Theme.space-xs;
-                        horizontal-stretch: 1;
-
-                        Text {
-                            text: "Inspector Modules";
-                            font-family: Theme.font-sans;
-                            font-size: Theme.font-xs;
-                            font-weight: 600;
-                            color: Theme.text-muted;
-                            height: 24px;
-                            vertical-alignment: center;
-                        }
-
-                        for item in root.nav-modules: SidebarModuleButton {
+                        for item in root.nav-modules: DevToolTab {
                             label: item.label;
                             count: item.count;
                             active: root.active-module == item.id;
@@ -191,47 +381,26 @@ export component MainWindow inherits Window {
                                 root.select-module(item.id);
                             }
                         }
-
-                        Rectangle { vertical-stretch: 1; }
-
-                        Rectangle {
-                            height: 1px;
-                            background: Theme.border-subtle;
-                        }
-
-                        VerticalLayout {
-                            padding-top: Theme.space-sm;
-                            spacing: 2px;
-
-                            Text {
-                                text: "Version " + root.app-version;
-                                font-family: Theme.font-mono;
-                                font-size: Theme.font-xs;
-                                color: Theme.text-secondary;
-                            }
-                            Text {
-                                text: "Rust + Slint · MIT License";
-                                font-family: Theme.font-sans;
-                                font-size: Theme.font-xs;
-                                color: Theme.text-muted;
-                            }
-                        }
-                    }
-
-                    Rectangle {
-                        width: 1px;
-                        background: Theme.border-subtle;
                     }
                 }
-            }
 
-            // Main Inspector Viewport
+                Rectangle {
+                    height: 1px;
+                    background: Theme.border-subtle;
+                }
+            }
+        }
+
+        // 4. Main Debugger Content Viewport
+        Rectangle {
+            vertical-stretch: 1;
+            background: Theme.bg-canvas;
+
             VerticalLayout {
-                horizontal-stretch: 1;
                 padding: is-compact ? Theme.space-md : Theme.space-xl;
                 spacing: is-compact ? Theme.space-md : Theme.space-lg;
 
-                // Error Banner
+                // Error Banner with Retry
                 if root.error-message != "": Rectangle {
                     background: Theme.bg-surface;
                     border-width: 1px;
@@ -242,12 +411,14 @@ export component MainWindow inherits Window {
                     HorizontalLayout {
                         padding: Theme.space-md;
                         spacing: Theme.space-md;
+
                         Text {
                             text: "Error";
                             font-weight: 600;
                             color: Theme.status-error;
                             vertical-alignment: center;
                         }
+
                         Text {
                             text: root.error-message;
                             color: Theme.text-primary;
@@ -255,103 +426,278 @@ export component MainWindow inherits Window {
                             vertical-alignment: center;
                             horizontal-stretch: 1;
                         }
+
+                        ActionButton {
+                            label: "Retry";
+                            height: 28px;
+                            min-width: 64px;
+                            clicked => { root.reload-tab(); }
+                        }
                     }
                 }
 
-                // Responsive Summary Strip (tabular figures)
-                if root.has-report: Rectangle {
-                    min-height: is-compact ? 112px : 68px;
+                // UX-Friendly Minimal Start Screen + Recent Inspections
+                if !root.has-report && !root.is-loading: VerticalLayout {
+                    vertical-stretch: 1;
+                    alignment: center;
+                    spacing: Theme.space-md;
+
+                    HorizontalLayout {
+                        alignment: center;
+                        Image {
+                            source: @image-url("../assets/app-icon.svg");
+                            width: 44px;
+                            height: 44px;
+                        }
+                    }
+
+                    VerticalLayout {
+                        spacing: 4px;
+                        Text {
+                            text: "WeDebug";
+                            horizontal-alignment: center;
+                            font-family: Theme.font-sans;
+                            font-size: 22px;
+                            font-weight: 700;
+                            color: Theme.text-primary;
+                        }
+                        Text {
+                            text: "Enter a public http(s) URL above and press Enter or Inspect.";
+                            horizontal-alignment: center;
+                            font-family: Theme.font-sans;
+                            font-size: Theme.font-base;
+                            color: Theme.text-secondary;
+                            wrap: word-wrap;
+                        }
+                        Text {
+                            text: "v" + root.app-version;
+                            horizontal-alignment: center;
+                            font-family: Theme.font-mono;
+                            font-size: Theme.font-xs;
+                            color: Theme.text-muted;
+                        }
+                    }
+
+                    // One-click starter URLs
+                    HorizontalLayout {
+                        alignment: center;
+                        spacing: Theme.space-xs;
+
+                        ActionButton {
+                            label: "example.com";
+                            height: 30px;
+                            min-width: 96px;
+                            clicked => { root.inspect-url("https://example.com"); }
+                        }
+                        ActionButton {
+                            label: "rust-lang.org";
+                            height: 30px;
+                            min-width: 102px;
+                            clicked => { root.inspect-url("https://rust-lang.org"); }
+                        }
+                        ActionButton {
+                            label: "slint.dev";
+                            height: 30px;
+                            min-width: 82px;
+                            clicked => { root.inspect-url("https://slint.dev"); }
+                        }
+                    }
+
+                    // Recent inspections history
+                    if root.recent-urls.length > 0: VerticalLayout {
+                        spacing: Theme.space-xs;
+                        padding-top: Theme.space-md;
+
+                        HorizontalLayout {
+                            alignment: space-between;
+                            Text {
+                                text: "Recent inspections";
+                                font-family: Theme.font-sans;
+                                font-size: Theme.font-xs;
+                                color: Theme.text-muted;
+                                vertical-alignment: center;
+                            }
+                            ActionButton {
+                                label: "Clear";
+                                height: 24px;
+                                min-width: 54px;
+                                clicked => { root.clear-history(); }
+                            }
+                        }
+
+                        for recent in root.recent-urls: Rectangle {
+                            height: 34px;
+                            border-radius: Theme.radius-sm;
+                            background: recent-touch.has-hover ? Theme.bg-surface-alt : transparent;
+
+                            HorizontalLayout {
+                                padding-left: Theme.space-sm;
+                                padding-right: Theme.space-sm;
+                                spacing: Theme.space-sm;
+
+                                Text {
+                                    text: recent;
+                                    font-family: Theme.font-mono;
+                                    font-size: Theme.font-sm;
+                                    color: Theme.text-primary;
+                                    vertical-alignment: center;
+                                    horizontal-stretch: 1;
+                                    overflow: elide;
+                                }
+
+                                VerticalLayout {
+                                    alignment: center;
+                                    RemixIcon {
+                                        icon-commands: RemixIcons.arrow-right;
+                                        icon-size: 13px;
+                                        tint: Theme.text-muted;
+                                    }
+                                }
+                            }
+
+                            recent-touch := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.inspect-url(recent); }
+                            }
+                        }
+                    }
+                }
+
+                // Loading Indicator
+                if root.is-loading: VerticalLayout {
+                    vertical-stretch: 1;
+                    alignment: center;
+                    spacing: Theme.space-sm;
+
+                    Text {
+                        text: "Inspecting " + root.target-url + "...";
+                        horizontal-alignment: center;
+                        font-family: Theme.font-mono;
+                        font-size: Theme.font-base;
+                        color: Theme.text-secondary;
+                    }
+                }
+
+                // Clickable Summary Metric Strip (reusable MetricTile -> jumps to panel)
+                if root.has-report && !root.is-loading: Rectangle {
+                    min-height: is-compact ? 116px : 64px;
                     background: Theme.bg-surface;
                     border-width: 1px;
                     border-color: Theme.border-subtle;
                     border-radius: Theme.radius-lg;
 
                     VerticalLayout {
-                        padding: is-compact ? Theme.space-md : Theme.space-lg;
-                        spacing: is-compact ? Theme.space-md : 0px;
+                        padding: Theme.space-sm;
 
                         if !is-compact: HorizontalLayout {
-                            spacing: Theme.space-xl;
+                            spacing: Theme.space-sm;
 
-                            VerticalLayout {
-                                alignment: center;
-                                Text { text: "Status"; font-size: Theme.font-xs; color: Theme.text-muted; }
-                                Text { text: root.metric-status; font-family: Theme.font-mono; font-size: Theme.font-md; font-weight: 600; color: Theme.text-primary; }
+                            MetricTile {
+                                label: "Status";
+                                value: root.metric-status;
+                                value-color: root.status-code >= 500 ? Theme.status-error
+                                    : root.status-code >= 400 ? Theme.status-warn
+                                    : Theme.status-ok;
+                                clicked => {
+                                    root.active-module = "network";
+                                    root.select-module("network");
+                                }
                             }
-                            VerticalLayout {
-                                alignment: center;
-                                Text { text: "Response Time"; font-size: Theme.font-xs; color: Theme.text-muted; }
-                                Text { text: root.metric-ttfb; font-family: Theme.font-mono; font-size: Theme.font-md; font-weight: 600; color: Theme.text-primary; }
+                            MetricTile {
+                                label: "TTFB";
+                                value: root.metric-ttfb;
+                                clicked => {
+                                    root.active-module = "performance";
+                                    root.select-module("performance");
+                                }
                             }
-                            VerticalLayout {
-                                alignment: center;
-                                Text { text: "Transfer Size"; font-size: Theme.font-xs; color: Theme.text-muted; }
-                                Text { text: root.metric-size; font-family: Theme.font-mono; font-size: Theme.font-md; font-weight: 600; color: Theme.text-primary; }
+                            MetricTile {
+                                label: "Transfer";
+                                value: root.metric-size;
+                                clicked => {
+                                    root.active-module = "network";
+                                    root.select-module("network");
+                                }
                             }
-                            VerticalLayout {
-                                alignment: center;
-                                Text { text: "DOM Elements"; font-size: Theme.font-xs; color: Theme.text-muted; }
-                                Text { text: root.metric-elements; font-family: Theme.font-mono; font-size: Theme.font-md; font-weight: 600; color: Theme.text-primary; }
+                            MetricTile {
+                                label: "DOM Nodes";
+                                value: root.metric-elements;
+                                clicked => {
+                                    root.active-module = "elements";
+                                    root.select-module("elements");
+                                }
                             }
-                            VerticalLayout {
-                                alignment: center;
-                                Text { text: "Findings"; font-size: Theme.font-xs; color: Theme.text-muted; }
-                                Text { text: root.metric-issues; font-family: Theme.font-mono; font-size: Theme.font-md; font-weight: 600; color: Theme.text-primary; }
+                            MetricTile {
+                                label: "Findings";
+                                value: root.metric-issues;
+                                value-color: root.issue-count > 0 ? Theme.status-error : Theme.status-ok;
+                                clicked => {
+                                    root.active-module = "diagnostics";
+                                    root.select-module("diagnostics");
+                                }
                             }
                         }
 
                         if is-compact: VerticalLayout {
-                            spacing: Theme.space-sm;
+                            spacing: Theme.space-xs;
 
                             HorizontalLayout {
-                                spacing: Theme.space-lg;
-                                VerticalLayout {
-                                    horizontal-stretch: 1;
-                                    Text { text: "Status"; font-size: Theme.font-xs; color: Theme.text-muted; }
-                                    Text { text: root.metric-status; font-family: Theme.font-mono; font-size: Theme.font-md; font-weight: 600; color: Theme.text-primary; }
+                                spacing: Theme.space-xs;
+                                MetricTile {
+                                    label: "Status";
+                                    value: root.metric-status;
+                                    value-color: root.status-code >= 500 ? Theme.status-error
+                                        : root.status-code >= 400 ? Theme.status-warn
+                                        : Theme.status-ok;
+                                    clicked => {
+                                        root.active-module = "network";
+                                        root.select-module("network");
+                                    }
                                 }
-                                VerticalLayout {
-                                    horizontal-stretch: 1;
-                                    Text { text: "Response Time"; font-size: Theme.font-xs; color: Theme.text-muted; }
-                                    Text { text: root.metric-ttfb; font-family: Theme.font-mono; font-size: Theme.font-md; font-weight: 600; color: Theme.text-primary; }
+                                MetricTile {
+                                    label: "TTFB";
+                                    value: root.metric-ttfb;
+                                    clicked => {
+                                        root.active-module = "performance";
+                                        root.select-module("performance");
+                                    }
                                 }
-                                VerticalLayout {
-                                    horizontal-stretch: 1;
-                                    Text { text: "Size"; font-size: Theme.font-xs; color: Theme.text-muted; }
-                                    Text { text: root.metric-size; font-family: Theme.font-mono; font-size: Theme.font-md; font-weight: 600; color: Theme.text-primary; }
+                                MetricTile {
+                                    label: "Size";
+                                    value: root.metric-size;
+                                    clicked => {
+                                        root.active-module = "network";
+                                        root.select-module("network");
+                                    }
                                 }
                             }
 
                             HorizontalLayout {
-                                spacing: Theme.space-lg;
-                                VerticalLayout {
-                                    horizontal-stretch: 1;
-                                    Text { text: "DOM Elements"; font-size: Theme.font-xs; color: Theme.text-muted; }
-                                    Text { text: root.metric-elements; font-family: Theme.font-mono; font-size: Theme.font-md; font-weight: 600; color: Theme.text-primary; }
+                                spacing: Theme.space-xs;
+                                MetricTile {
+                                    label: "DOM";
+                                    value: root.metric-elements;
+                                    clicked => {
+                                        root.active-module = "elements";
+                                        root.select-module("elements");
+                                    }
                                 }
-                                VerticalLayout {
-                                    horizontal-stretch: 1;
-                                    Text { text: "Findings"; font-size: Theme.font-xs; color: Theme.text-muted; }
-                                    Text { text: root.metric-issues; font-family: Theme.font-mono; font-size: Theme.font-md; font-weight: 600; color: Theme.text-primary; }
+                                MetricTile {
+                                    label: "Findings";
+                                    value: root.metric-issues;
+                                    value-color: root.issue-count > 0 ? Theme.status-error : Theme.status-ok;
+                                    clicked => {
+                                        root.active-module = "diagnostics";
+                                        root.select-module("diagnostics");
+                                    }
                                 }
                             }
                         }
                     }
                 }
 
-                // Empty State before first run (minimal flat canvas)
-                if !root.has-report && !root.is-loading: Rectangle {
-                    vertical-stretch: 1;
-                    background: transparent;
-
-                    EmptyState {
-                        title: "Debug any website or API.";
-                        description: "Enter any public http(s) URL above to inspect headers, React & Redux state, media audits, server runtimes, and diagnostics.";
-                    }
-                }
-
-                // Module Panel Surface (flat, hairline-organized canvas)
-                if root.has-report: Rectangle {
+                // Active DevTools Module Panel
+                if root.has-report && !root.is-loading: Rectangle {
                     vertical-stretch: 1;
                     background: transparent;
 
@@ -373,26 +719,135 @@ export component MainWindow inherits Window {
                                 }
                             }
 
-                            if root.active-module == "headers": VerticalLayout {
+                            if root.active-module == "elements": VerticalLayout {
                                 spacing: Theme.space-md;
                                 SectionHeading {
-                                    title: "Response Headers";
-                                    subtitle: "Raw HTTP headers returned by the origin server.";
+                                    title: "Elements & DOM Outline";
+                                    subtitle: "Parsed DOM landmarks, meta tags, headings, or live CDP DOM preview.";
                                 }
-                                for row in root.header-items: KeyValueRow {
+                                for row in root.elements-items: KeyValueRow {
                                     key-text: row.key;
                                     value-text: row.value;
                                     note-text: row.note;
                                 }
                             }
 
-                            if root.active-module == "dom": VerticalLayout {
+                            if root.active-module == "console": VerticalLayout {
+                                spacing: Theme.space-md;
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    SectionHeading {
+                                        title: "Console & Runtime Signals";
+                                        subtitle: root.cdp-status != "" ? root.cdp-status : "Static script checks. Use Attach CDP (127.0.0.1:" + root.cdp-port + ") for live logs.";
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        HorizontalLayout {
+                                            spacing: 6px;
+                                            alignment: end;
+                                            if root.cdp-status != "": ActionButton {
+                                                label: "Detach";
+                                                height: 28px;
+                                                min-width: 64px;
+                                                clicked => { root.detach-cdp(); }
+                                            }
+                                            ActionButton {
+                                                label: "Clear";
+                                                height: 28px;
+                                                min-width: 58px;
+                                                clicked => { root.clear-console(); }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Live Console JS Evaluate bar (runs strictly on attached loopback CDP tab)
+                                HorizontalLayout {
+                                    spacing: Theme.space-xs;
+                                    Rectangle {
+                                        horizontal-stretch: 1;
+                                        height: 32px;
+                                        border-radius: Theme.radius-sm;
+                                        background: Theme.bg-surface;
+                                        border-width: 1px;
+                                        border-color: console-expr-input.has-focus ? Theme.border-strong : Theme.border-subtle;
+                                        clip: true;
+
+                                        if root.console-expr == "": Text {
+                                            text: "Evaluate JS on attached CDP tab (e.g. document.title)...";
+                                            font-family: Theme.font-mono;
+                                            font-size: Theme.font-xs;
+                                            color: Theme.text-muted;
+                                            vertical-alignment: center;
+                                            x: 10px;
+                                            width: parent.width - 20px;
+                                            height: parent.height;
+                                        }
+
+                                        console-expr-input := TextInput {
+                                            text <=> root.console-expr;
+                                            font-family: Theme.font-mono;
+                                            font-size: Theme.font-xs;
+                                            color: Theme.text-primary;
+                                            vertical-alignment: center;
+                                            single-line: true;
+                                            x: 10px;
+                                            width: parent.width - 20px;
+                                            height: parent.height;
+                                            accepted => { root.eval-cdp(self.text); }
+                                        }
+                                    }
+                                    ActionButton {
+                                        label: root.is-eval-busy ? "Running..." : "Run";
+                                        height: 32px;
+                                        min-width: 68px;
+                                        primary: true;
+                                        enabled: !root.is-eval-busy && root.console-expr != "";
+                                        clicked => { root.eval-cdp(root.console-expr); }
+                                    }
+                                }
+
+                                for entry in root.console-items: DiagnosticRow {
+                                    severity: entry.severity;
+                                    code: entry.code;
+                                    message: entry.message;
+                                    detail: entry.detail;
+                                }
+                            }
+
+                            if root.active-module == "network": VerticalLayout {
                                 spacing: Theme.space-md;
                                 SectionHeading {
-                                    title: "DOM & Metadata";
-                                    subtitle: "Parsed HTML outline, headings, and document meta tags.";
+                                    title: "Network & Response Headers";
+                                    subtitle: "Redirects, document & subresource requests, raw HTTP headers, or live CDP responses.";
                                 }
-                                for row in root.dom-items: KeyValueRow {
+                                for row in root.network-items: KeyValueRow {
+                                    key-text: row.key;
+                                    value-text: row.value;
+                                    note-text: row.note;
+                                }
+                            }
+
+                            if root.active-module == "cookies": VerticalLayout {
+                                spacing: Theme.space-md;
+                                SectionHeading {
+                                    title: "Cookies (Values Redacted)";
+                                    subtitle: "Parsed Set-Cookie security flags or live browser cookie attributes via CDP.";
+                                }
+                                for row in root.cookies-items: KeyValueRow {
+                                    key-text: row.key;
+                                    value-text: row.value;
+                                    note-text: row.note;
+                                }
+                            }
+
+                            if root.active-module == "storage": VerticalLayout {
+                                spacing: Theme.space-md;
+                                SectionHeading {
+                                    title: "Storage & Manifest";
+                                    subtitle: "Client storage API references, service worker, manifest, and live CDP key names.";
+                                }
+                                for row in root.storage-items: KeyValueRow {
                                     key-text: row.key;
                                     value-text: row.value;
                                     note-text: row.note;

@@ -11,7 +11,13 @@ export type IconName =
   | 'info'
   | 'copy'
   | 'external-link'
-  | 'file-code';
+  | 'file-code'
+  | 'arrow-left'
+  | 'arrow-right'
+  | 'refresh'
+  | 'plus'
+  | 'lock'
+  | 'globe';
 
 const REMIX_CLASS_MAP: Record<IconName, string> = {
   sun: 'ri-sun-line',
@@ -27,6 +33,12 @@ const REMIX_CLASS_MAP: Record<IconName, string> = {
   copy: 'ri-file-copy-line',
   'external-link': 'ri-external-link-line',
   'file-code': 'ri-file-code-line',
+  'arrow-left': 'ri-arrow-left-line',
+  'arrow-right': 'ri-arrow-right-line',
+  refresh: 'ri-refresh-line',
+  plus: 'ri-add-line',
+  lock: 'ri-lock-line',
+  globe: 'ri-global-line',
 };
 
 export interface IconProps {

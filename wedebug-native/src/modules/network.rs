@@ -1,6 +1,7 @@
+use scraper::Selector;
 use crate::core::module::{DebugModule, InspectionContext, KeyValueEntry, ModuleMeta, ModuleOutput};
 
-pub struct HeadersModule;
+pub struct NetworkModule;
 
 const SECURITY_KEYS: &[&str] = &[
     "content-security-policy",
@@ -12,43 +13,83 @@ const SECURITY_KEYS: &[&str] = &[
     "cross-origin-opener-policy",
 ];
 
-impl DebugModule for HeadersModule {
+impl DebugModule for NetworkModule {
     fn meta(&self) -> ModuleMeta {
         ModuleMeta {
-            id: "headers".into(),
-            label: "Headers".into(),
+            id: "network".into(),
+            label: "Network".into(),
             group: "Inspector".into(),
-            description: "Raw HTTP response headers categorized by role.".into(),
+            description: "Redirects, document & subresource requests, and HTTP response headers.".into(),
         }
     }
 
     fn run(&self, ctx: &InspectionContext<'_>) -> ModuleOutput {
-        let key_values = ctx
-            .headers
-            .iter()
-            .map(|(k, v)| {
-                let lower = k.to_ascii_lowercase();
-                let note = if SECURITY_KEYS.contains(&lower.as_str()) {
-                    "Security"
-                } else if lower.contains("cache") || lower == "etag" || lower == "expires" {
-                    "Caching"
-                } else if lower.starts_with("content-") {
-                    "Payload"
-                } else {
-                    "General"
-                };
-                KeyValueEntry {
-                    key: k.clone(),
-                    value: v.clone(),
-                    note: note.into(),
+        let mut rows: Vec<KeyValueEntry> = Vec::new();
+
+        // Primary document request
+        rows.push(KeyValueEntry {
+            key: format!("HTTP {} · {}", ctx.status_code, ctx.protocol),
+            value: ctx.final_url.to_string(),
+            note: format!("Document · {} ms", ctx.total_ms),
+        });
+
+        // Redirect chain
+        for (idx, hop) in ctx.redirect_chain.iter().enumerate() {
+            rows.push(KeyValueEntry {
+                key: format!("Redirect #{}", idx + 1),
+                value: hop.clone(),
+                note: "Redirect".into(),
+            });
+        }
+
+        // Discovered subresources referenced in HTML
+        let resource_selectors = [
+            ("script[src]", "src", "Script"),
+            ("link[rel='stylesheet'][href]", "href", "Stylesheet"),
+            ("img[src]", "src", "Image"),
+        ];
+        for (query, attr, label) in resource_selectors {
+            if let Ok(sel) = Selector::parse(query) {
+                for el in ctx.document.select(&sel).take(20) {
+                    if let Some(raw) = el.value().attr(attr) {
+                        let resolved = ctx
+                            .final_url
+                            .join(raw)
+                            .map(|u| u.to_string())
+                            .unwrap_or_else(|_| raw.to_string());
+                        rows.push(KeyValueEntry {
+                            key: label.into(),
+                            value: resolved,
+                            note: "Referenced".into(),
+                        });
+                    }
                 }
-            })
-            .collect::<Vec<_>>();
+            }
+        }
+
+        // Raw HTTP response headers categorized
+        for (k, v) in ctx.headers {
+            let lower = k.to_ascii_lowercase();
+            let note = if SECURITY_KEYS.contains(&lower.as_str()) {
+                "Security Header"
+            } else if lower.contains("cache") || lower == "etag" || lower == "expires" {
+                "Cache Header"
+            } else if lower.starts_with("content-") {
+                "Payload Header"
+            } else {
+                "Header"
+            };
+            rows.push(KeyValueEntry {
+                key: k.clone(),
+                value: v.clone(),
+                note: note.into(),
+            });
+        }
 
         ModuleOutput {
-            module_id: "headers".into(),
-            count_label: format!("{}", key_values.len()),
-            key_values,
+            module_id: "network".into(),
+            count_label: format!("{}", rows.len()),
+            key_values: rows,
             ..Default::default()
         }
     }

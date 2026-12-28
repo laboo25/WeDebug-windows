@@ -11,7 +11,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
-const APP_VERSION = '0.2.0-beta';
+const APP_VERSION = '0.7.0-beta';
 const MAX_REDIRECTS = 5;
 const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
 const REQUEST_TIMEOUT_MS = 8000;
@@ -589,6 +589,328 @@ function analyzeServerDebug(headerMap: Map<string, string>, rawCookies: string[]
   };
 }
 
+function analyzeElementsTree($: cheerio.CheerioAPI, isHtml: boolean) {
+  if (!isHtml) return [];
+  const results: Array<{
+    tag: string;
+    id: string;
+    className: string;
+    attributes: string;
+    textPreview: string;
+    depth: number;
+  }> = [];
+
+  const maxNodes = 220;
+  const skipTags = new Set(['script', 'style', 'svg', 'path']);
+
+  const walk = (el: unknown, depth: number) => {
+    if (results.length >= maxNodes || depth > 8) return;
+    const node = $(el as Parameters<typeof $>[0]);
+    const raw = node.get(0);
+    if (!raw || raw.type !== 'tag') return;
+    const tag = raw.name.toLowerCase();
+    const id = node.attr('id')?.trim() || '';
+    const className = (node.attr('class') || '').trim().split(/\s+/).slice(0, 3).join('.');
+    const attrPairs: string[] = [];
+    const attribs = raw.attribs || {};
+    for (const [k, v] of Object.entries(attribs)) {
+      if (k === 'id' || k === 'class') continue;
+      if (attrPairs.length >= 3) break;
+      const trimmedVal = String(v).slice(0, 48);
+      attrPairs.push(trimmedVal ? `${k}="${trimmedVal}"` : k);
+    }
+
+    let textPreview = '';
+    if (!skipTags.has(tag)) {
+      const ownText = node
+        .contents()
+        .filter((_, c) => c.type === 'text')
+        .text()
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (ownText) textPreview = ownText.slice(0, 64);
+    }
+
+    results.push({
+      tag,
+      id,
+      className,
+      attributes: attrPairs.join(' '),
+      textPreview,
+      depth,
+    });
+
+    if (skipTags.has(tag)) return;
+    node.children().each((_, child) => walk(child, depth + 1));
+  };
+
+  const root = $('html').first();
+  if (root.length) {
+    walk(root.get(0), 0);
+  }
+  return results;
+}
+
+function analyzeCookiesDetail(rawCookies: string[], finalUrl: URL) {
+  return rawCookies.slice(0, 40).map((cookie) => {
+    const parts = cookie.split(';').map((p) => p.trim());
+    const [namePart = ''] = parts;
+    const eqIdx = namePart.indexOf('=');
+    const name = (eqIdx >= 0 ? namePart.slice(0, eqIdx) : namePart).trim() || '(unnamed)';
+    const rawVal = eqIdx >= 0 ? namePart.slice(eqIdx + 1) : '';
+
+    let domain = finalUrl.hostname;
+    let pathVal = '/';
+    let expires = 'Session';
+    let maxAge = '';
+    let httpOnly = false;
+    let secure = false;
+    let sameSite = 'Not set';
+
+    for (const attr of parts.slice(1)) {
+      const lower = attr.toLowerCase();
+      if (lower === 'httponly') httpOnly = true;
+      else if (lower === 'secure') secure = true;
+      else if (lower.startsWith('samesite=')) sameSite = attr.slice(9).trim();
+      else if (lower.startsWith('domain=')) domain = attr.slice(7).trim();
+      else if (lower.startsWith('path=')) pathVal = attr.slice(5).trim();
+      else if (lower.startsWith('expires=')) expires = attr.slice(8).trim();
+      else if (lower.startsWith('max-age=')) maxAge = `${attr.slice(8).trim()}s`;
+    }
+
+    const issues: string[] = [];
+    if (finalUrl.protocol === 'https:' && !secure) issues.push('Missing Secure flag');
+    if (!httpOnly) issues.push('Accessible via JS (no HttpOnly)');
+    if (sameSite === 'Not set') issues.push('SameSite attribute omitted');
+    else if (sameSite.toLowerCase() === 'none' && !secure) issues.push('SameSite=None requires Secure');
+
+    return {
+      name,
+      valuePreview: rawVal ? `[redacted, ${rawVal.length} chars]` : '[empty]',
+      domain,
+      path: pathVal,
+      expires,
+      maxAge,
+      httpOnly,
+      secure,
+      sameSite,
+      issues,
+    };
+  });
+}
+
+function analyzeStorageAudit($: cheerio.CheerioAPI, finalUrl: URL, html: string, rawCookieCount: number) {
+  const inlineCode = $('script:not([src])')
+    .map((_, el) => $(el).text())
+    .get()
+    .join('\n');
+
+  const apisDetected: string[] = [];
+  const checkApi = (pattern: RegExp, label: string) => {
+    if (pattern.test(inlineCode) && !apisDetected.includes(label)) apisDetected.push(label);
+  };
+  checkApi(/\blocalStorage\b/, 'localStorage');
+  checkApi(/\bsessionStorage\b/, 'sessionStorage');
+  checkApi(/\bindexedDB\b/, 'IndexedDB');
+  checkApi(/\bwindow\.caches\b|\bcaches\.open\b/, 'Cache Storage');
+  checkApi(/\bdocument\.cookie\b/, 'document.cookie');
+
+  const keySet = new Set<string>();
+  const keyRegex = /(?:localStorage|sessionStorage)\.(?:getItem|setItem|removeItem)\(\s*['"`]([^'"`]{1,64})['"`]/g;
+  let match: RegExpExecArray | null;
+  while ((match = keyRegex.exec(inlineCode)) !== null) {
+    keySet.add(match[1]);
+    if (keySet.size >= 24) break;
+  }
+
+  const manifestHref = $('link[rel="manifest"]').attr('href')?.trim() || '';
+  const manifestUrl = manifestHref ? resolveHref(finalUrl, manifestHref) : '';
+  const hasServiceWorkerHint = /serviceWorker\.register\b/.test(inlineCode);
+
+  return {
+    mode: 'static' as const,
+    apisDetected,
+    referencedKeys: Array.from(keySet),
+    hasServiceWorkerHint,
+    manifestUrl,
+    cookieHeaderCount: rawCookieCount,
+  };
+}
+
+function analyzeNetworkRequests(
+  $: cheerio.CheerioAPI,
+  redirectChain: Array<{ url: string; status: number }>,
+  finalUrl: URL,
+  statusCode: number,
+  contentType: string,
+  transferBytes: number,
+  isHtml: boolean,
+) {
+  const entries: Array<{
+    kind: 'Document' | 'Redirect' | 'Script' | 'Stylesheet' | 'Image' | 'Preload' | 'Font';
+    method: string;
+    url: string;
+    status: string;
+    type: string;
+    sizeBytes: number | null;
+    scope: 'internal' | 'external';
+    note: string;
+  }> = [];
+
+  for (const hop of redirectChain) {
+    entries.push({
+      kind: 'Redirect',
+      method: 'GET',
+      url: hop.url,
+      status: String(hop.status),
+      type: 'redirect',
+      sizeBytes: null,
+      scope: hop.url.startsWith(finalUrl.origin) ? 'internal' : 'external',
+      note: 'Redirect hop',
+    });
+  }
+
+  entries.push({
+    kind: 'Document',
+    method: 'GET',
+    url: finalUrl.toString(),
+    status: String(statusCode),
+    type: contentType.split(';')[0]?.trim() || 'document',
+    sizeBytes: transferBytes,
+    scope: 'internal',
+    note: 'Primary response',
+  });
+
+  if (!isHtml) return entries;
+
+  const seen = new Set<string>([finalUrl.toString()]);
+  const addResource = (
+    kind: 'Script' | 'Stylesheet' | 'Image' | 'Preload' | 'Font',
+    rawHref: string | undefined,
+    type: string,
+    note: string,
+  ) => {
+    if (!rawHref || entries.length >= 100) return;
+    if (rawHref.startsWith('data:') || rawHref.startsWith('blob:')) return;
+    const resolved = resolveHref(finalUrl, rawHref);
+    if (seen.has(resolved)) return;
+    seen.add(resolved);
+    entries.push({
+      kind,
+      method: 'GET',
+      url: resolved,
+      status: 'discovered',
+      type,
+      sizeBytes: null,
+      scope: resolved.startsWith(finalUrl.origin) ? 'internal' : 'external',
+      note,
+    });
+  };
+
+  $('link[rel="preload"], link[rel="modulepreload"]').each((_, el) => {
+    const asAttr = $(el).attr('as') || 'resource';
+    addResource(asAttr === 'font' ? 'Font' : 'Preload', $(el).attr('href'), asAttr, `preload (${asAttr})`);
+  });
+  $('link[rel="stylesheet"]').each((_, el) => {
+    addResource('Stylesheet', $(el).attr('href'), 'text/css', $(el).attr('media') || 'all');
+  });
+  $('script[src]').each((_, el) => {
+    const mode = $(el).attr('type') === 'module'
+      ? 'module'
+      : $(el).attr('defer') !== undefined
+        ? 'defer'
+        : $(el).attr('async') !== undefined
+          ? 'async'
+          : 'blocking';
+    addResource('Script', $(el).attr('src'), 'javascript', mode);
+  });
+  $('img[src]').slice(0, 40).each((_, el) => {
+    const src = $(el).attr('src') || '';
+    addResource('Image', src, extractImageFormat(src).toLowerCase(), $(el).attr('loading') || 'eager');
+  });
+
+  return entries;
+}
+
+function analyzeConsoleSignals($: cheerio.CheerioAPI, finalUrl: URL, isHtml: boolean) {
+  const entries: Array<{ level: 'error' | 'warn' | 'info' | 'log'; source: string; message: string; detail: string }> = [];
+  if (!isHtml) return entries;
+
+  if (finalUrl.protocol === 'https:') {
+    const mixedAssets: string[] = [];
+    $('script[src^="http://"], link[href^="http://"], img[src^="http://"]').each((_, el) => {
+      const target = $(el).attr('src') || $(el).attr('href') || '';
+      if (target) mixedAssets.push(target);
+    });
+    for (const target of mixedAssets.slice(0, 10)) {
+      entries.push({
+        level: 'error',
+        source: 'Mixed Content',
+        message: 'Insecure http:// subresource referenced on HTTPS page',
+        detail: target,
+      });
+    }
+  }
+
+  let inlineHandlerCount = 0;
+  $('*').each((_, el) => {
+    if (el.type !== 'tag') return;
+    for (const attr of Object.keys(el.attribs || {})) {
+      if (/^on[a-z]+$/i.test(attr)) inlineHandlerCount += 1;
+    }
+  });
+  if (inlineHandlerCount > 0) {
+    entries.push({
+      level: 'warn',
+      source: 'CSP / DOM',
+      message: `${inlineHandlerCount} inline event handler attribute(s) detected (on*=)`,
+      detail: 'Inline handlers are blocked under strict Content-Security-Policy.',
+    });
+  }
+
+  let missingSriCount = 0;
+  $('script[src^="http"]').each((_, el) => {
+    const src = $(el).attr('src') || '';
+    if (!src.startsWith(finalUrl.origin) && !$(el).attr('integrity')) {
+      missingSriCount += 1;
+    }
+  });
+  if (missingSriCount > 0) {
+    entries.push({
+      level: 'info',
+      source: 'Integrity',
+      message: `${missingSriCount} external script(s) loaded without SRI integrity hash`,
+      detail: 'Add integrity="sha384-..." where supported for third-party scripts.',
+    });
+  }
+
+  const inlineScripts = $('script:not([src])')
+    .map((_, el) => $(el).text())
+    .get()
+    .join('\n');
+
+  if (/\beval\s*\(|new\s+Function\s*\(/.test(inlineScripts)) {
+    entries.push({
+      level: 'warn',
+      source: 'Runtime Safety',
+      message: 'Dynamic code execution (eval / new Function) found in inline script',
+      detail: 'Avoid eval() for security and strict CSP compliance.',
+    });
+  }
+
+  const consoleMatches = inlineScripts.match(/console\.(error|warn|info|log)\s*\(/g) || [];
+  if (consoleMatches.length > 0) {
+    entries.push({
+      level: 'log',
+      source: 'Inline Script',
+      message: `${consoleMatches.length} console.* call(s) found in inline script source`,
+      detail: 'Attach WeDebug native app via CDP (port 9222) to capture live runtime output.',
+    });
+  }
+
+  return entries;
+}
+
 async function listNativeFiles(dir: string, relativeBase = ''): Promise<Array<{ path: string; size: number }>> {
   const entries = await fs.readdir(dir, { withFileTypes: true });
   const results: Array<{ path: string; size: number }> = [];
@@ -790,6 +1112,11 @@ async function startServer() {
       const reduxToolkit = analyzeReduxToolkit($, isHtml ? bodyText : '');
       const lightroomTools = analyzeLightroomTools($, finalUrl, isHtml ? bodyText : '');
       const serverDebug = analyzeServerDebug(headerMap, rawCookies, contentType, bodyText);
+      const elementsTree = analyzeElementsTree($, isHtml);
+      const networkRequests = analyzeNetworkRequests($, redirectChain, finalUrl, response.status, contentType, bodyBytes, isHtml);
+      const cookies = analyzeCookiesDetail(rawCookies, finalUrl);
+      const storage = analyzeStorageAudit($, finalUrl, isHtml ? bodyText : '', rawCookies.length);
+      const consoleEntries = analyzeConsoleSignals($, finalUrl, isHtml);
 
       res.json({
         appVersion: APP_VERSION,
@@ -823,6 +1150,11 @@ async function startServer() {
         reduxToolkit,
         lightroomTools,
         serverDebug,
+        elementsTree,
+        networkRequests,
+        cookies,
+        storage,
+        consoleEntries,
       });
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Website inspection failed.';

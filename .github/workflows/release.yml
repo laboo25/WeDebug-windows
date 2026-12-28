@@ -1,0 +1,123 @@
+name: Build and Release WeDebug (Windows)
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    paths:
+      - "wedebug-native/**"
+      - ".github/workflows/release.yml"
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release-windows:
+    name: Build & Publish Windows Setup + Portable EXE
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust stable toolchain (Windows x64)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: wedebug-native
+
+      - name: Read latest version from wedebug-native/Cargo.toml
+        id: version
+        shell: pwsh
+        run: |
+          $cargoPath = Join-Path "${{ github.workspace }}" "wedebug-native/Cargo.toml"
+          if (-not (Test-Path $cargoPath)) {
+            throw "Cargo.toml not found at $cargoPath"
+          }
+          $match = Select-String -Path $cargoPath -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1
+          if (-not $match) {
+            throw "Could not parse version from $cargoPath"
+          }
+          $ver = $match.Matches[0].Groups[1].Value
+          $portable = "WeDebug-v$ver-portable-x64.exe"
+          $setup = "WeDebug-v$ver-setup-x64.exe"
+          "value=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "tag=v$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "portable=$portable" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "setup=$setup" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          Write-Host "Version: $ver"
+          Write-Host "Portable: $portable"
+          Write-Host "Setup: $setup"
+
+      - name: Build WeDebug release executable (Rust + Slint)
+        working-directory: wedebug-native
+        run: cargo build --release --target x86_64-pc-windows-msvc
+
+      - name: Ensure Inno Setup is available (free & open source)
+        shell: pwsh
+        run: |
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+          }
+          if (-not (Test-Path $iscc)) {
+            throw "Inno Setup compiler (ISCC.exe) not found at $iscc"
+          }
+          "ISCC=$iscc" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - name: Package Portable EXE and Setup EXE (no workflow artifact upload)
+        shell: pwsh
+        run: |
+          $root = "${{ github.workspace }}"
+          $nativeDir = Join-Path $root "wedebug-native"
+          $srcExe = Join-Path $nativeDir "target/x86_64-pc-windows-msvc/release/wedebug.exe"
+          $distDir = Join-Path $nativeDir "dist"
+          $issPath = Join-Path $nativeDir "installer/wedebug.iss"
+
+          if (-not (Test-Path $srcExe)) {
+            throw "Compiled executable not found at $srcExe"
+          }
+
+          New-Item -ItemType Directory -Force -Path $distDir | Out-Null
+
+          # 1. Portable executable
+          $portableOut = Join-Path $distDir "${{ steps.version.outputs.portable }}"
+          Copy-Item -Path $srcExe -Destination $portableOut -Force
+
+          # 2. Setup installer executable via Inno Setup
+          & "$env:ISCC" `
+            "/DAppVersion=${{ steps.version.outputs.value }}" `
+            "/DSourceExe=$srcExe" `
+            "/DOutputDir=$distDir" `
+            "$issPath"
+          if ($LASTEXITCODE -ne 0) {
+            throw "Inno Setup compilation failed with exit code $LASTEXITCODE"
+          }
+
+          $setupOut = Join-Path $distDir "${{ steps.version.outputs.setup }}"
+          if (-not (Test-Path $setupOut)) {
+            throw "Setup installer was not generated at $setupOut"
+          }
+
+          Write-Host "Prepared release binaries:"
+          Get-ChildItem -Path $distDir | Select-Object Name, Length
+
+      - name: Publish Setup EXE and Portable EXE directly to GitHub Release
+        if: success()
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          name: WeDebug ${{ steps.version.outputs.tag }}
+          generate_release_notes: true
+          make_latest: true
+          files: |
+            wedebug-native/dist/${{ steps.version.outputs.setup }}
+            wedebug-native/dist/${{ steps.version.outputs.portable }}

@@ -1,0 +1,186 @@
+/* WeDebug Global Styling System — Single Source of Truth
+ * Mirrors wedebug-native/ui/styles/global.slint.
+ * Minimal, quiet zinc-neutral workbench tokens designed for high legibility
+ * and effortless customization from a single file.
+ */
+
+:root {
+  /* Light Theme — Crisp Architectural Neutral */
+  --wd-bg-canvas: #fafafb;
+  --wd-bg-surface: #ffffff;
+  --wd-bg-surface-alt: #f4f4f6;
+  --wd-bg-hover: #ececef;
+  --wd-border-subtle: #e6e6ea;
+  --wd-border-strong: #d4d4dc;
+
+  /* Typography Ink (WCAG AA compliant) */
+  --wd-text-primary: #111114;
+  --wd-text-secondary: #52525b;
+  --wd-text-muted: #71717a;
+
+  /* Restrained Accent (focused on primary actions & active indicators) */
+  --wd-accent: #18181b;
+  --wd-accent-hover: #27272a;
+  --wd-accent-soft: #f1f1f4;
+  --wd-accent-text: #fafafa;
+
+  /* Quiet Semantic Status Colors (always paired with text + icon) */
+  --wd-status-ok: #15803d;
+  --wd-status-warn: #b45309;
+  --wd-status-error: #b91c1c;
+  --wd-status-info: #0369a1;
+
+  /* Centralized Layout & Dimension Variables */
+  --wd-sidebar-width: 224px;
+  --wd-topbar-height: 56px;
+  --wd-control-height: 34px;
+  --wd-radius-sm: 5px;
+  --wd-radius-md: 7px;
+  --wd-radius-lg: 10px;
+  --wd-transition-fast: 150ms cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* Typography (2+1 rule: Plus Jakarta Sans + JetBrains Mono) */
+  --wd-font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --wd-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.dark {
+  /* Dark Theme — Quiet Graphite Neutral */
+  --wd-bg-canvas: #0b0b0e;
+  --wd-bg-surface: #111115;
+  --wd-bg-surface-alt: #18181d;
+  --wd-bg-hover: #1f1f26;
+  --wd-border-subtle: #22222a;
+  --wd-border-strong: #32323d;
+
+  /* Typography Ink */
+  --wd-text-primary: #f4f4f6;
+  --wd-text-secondary: #a1a1aa;
+  --wd-text-muted: #7a7a85;
+
+  /* Restrained Primary Accent */
+  --wd-accent: #f4f4f6;
+  --wd-accent-hover: #e4e4e7;
+  --wd-accent-soft: #1a1a21;
+  --wd-accent-text: #0b0b0e;
+
+  /* Quiet Semantic Status Colors */
+  --wd-status-ok: #4ade80;
+  --wd-status-warn: #fbbf24;
+  --wd-status-error: #f87171;
+  --wd-status-info: #38bdf8;
+}
+
+/* Optional accent presets driven cleanly by centralized variables */
+[data-accent="cobalt"] {
+  --wd-accent: #2563eb;
+  --wd-accent-hover: #1d4ed8;
+  --wd-accent-soft: #eff6ff;
+  --wd-accent-text: #ffffff;
+}
+.dark[data-accent="cobalt"] {
+  --wd-accent: #3b82f6;
+  --wd-accent-hover: #60a5fa;
+  --wd-accent-soft: #161f33;
+  --wd-accent-text: #ffffff;
+}
+
+[data-accent="emerald"] {
+  --wd-accent: #059669;
+  --wd-accent-hover: #047857;
+  --wd-accent-soft: #ecfdf5;
+  --wd-accent-text: #ffffff;
+}
+.dark[data-accent="emerald"] {
+  --wd-accent: #10b981;
+  --wd-accent-hover: #34d399;
+  --wd-accent-soft: #0f241c;
+  --wd-accent-text: #052e16;
+}
+
+[data-accent="amber"] {
+  --wd-accent: #d97706;
+  --wd-accent-hover: #b45309;
+  --wd-accent-soft: #fffbeb;
+  --wd-accent-text: #ffffff;
+}
+.dark[data-accent="amber"] {
+  --wd-accent: #f59e0b;
+  --wd-accent-hover: #fbbf24;
+  --wd-accent-soft: #261b0b;
+  --wd-accent-text: #1c1204;
+}
+
+[data-accent="slate"] {
+  --wd-accent: #18181b;
+  --wd-accent-hover: #27272a;
+  --wd-accent-soft: #f1f1f4;
+  --wd-accent-text: #fafafa;
+}
+.dark[data-accent="slate"] {
+  --wd-accent: #f4f4f6;
+  --wd-accent-hover: #e4e4e7;
+  --wd-accent-soft: #1a1a21;
+  --wd-accent-text: #0b0b0e;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  background-color: var(--wd-bg-canvas);
+  color: var(--wd-text-primary);
+  font-family: var(--wd-font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.dark body {
+  letter-spacing: 0.004em;
+}
+
+.wd-mono {
+  font-family: var(--wd-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.wd-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.wd-focus:focus-visible {
+  outline: 2px solid var(--wd-accent);
+  outline-offset: 2px;
+}
+
+/* Minimal scrollbar aligned with centralized variables */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background-color: var(--wd-border-strong);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--wd-text-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

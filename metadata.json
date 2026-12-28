@@ -1,0 +1,6 @@
+{
+  "name": "WeDebug",
+  "description": "Windows website debugging app built with Rust and Slint, paired with an interactive browser simulator for inspecting headers, DOM structure, assets, performance, and diagnostics.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

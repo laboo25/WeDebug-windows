@@ -1,0 +1,310 @@
+import { Theme } from "../styles/global.slint";
+import { RemixIcons } from "../styles/icons.slint";
+
+// Reusable Remix Icon renderer (24x24 viewBox)
+export component RemixIcon inherits Path {
+    in property <string> icon-commands;
+    in property <color> tint: Theme.text-primary;
+    in property <length> icon-size: 16px;
+
+    width: root.icon-size;
+    height: root.icon-size;
+    viewbox-x: 0;
+    viewbox-y: 0;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    commands: root.icon-commands;
+    fill: root.tint;
+}
+
+// Reusable primary / secondary action button
+export component ActionButton inherits Rectangle {
+    in property <string> label;
+    in property <string> icon-commands: "";
+    in property <bool> primary: false;
+    in property <bool> enabled: true;
+    callback clicked();
+
+    height: 34px;
+    min-width: 84px;
+    border-radius: Theme.radius-md;
+    background: !enabled
+        ? Theme.bg-surface-alt
+        : primary
+            ? (touch.pressed ? Theme.accent-hover : (touch.has-hover ? Theme.accent-hover : Theme.accent))
+            : (touch.has-hover ? Theme.bg-hover : Theme.bg-surface-alt);
+    border-width: primary ? 0px : 1px;
+    border-color: Theme.border-subtle;
+    opacity: enabled ? 1.0 : 0.55;
+
+    HorizontalLayout {
+        padding-left: Theme.space-md;
+        padding-right: Theme.space-md;
+        spacing: Theme.space-sm;
+        alignment: center;
+
+        if root.icon-commands != "": RemixIcon {
+            icon-commands: root.icon-commands;
+            icon-size: 15px;
+            tint: primary ? Theme.accent-text : Theme.text-primary;
+        }
+
+        if root.label != "": Text {
+            text: root.label;
+            font-family: Theme.font-sans;
+            font-size: Theme.font-base;
+            font-weight: 600;
+            color: primary ? Theme.accent-text : Theme.text-primary;
+            vertical-alignment: center;
+        }
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Reusable sidebar module navigation item driven by ModuleRegistry
+export component SidebarModuleButton inherits Rectangle {
+    in property <string> label;
+    in property <string> count;
+    in property <bool> active: false;
+    callback clicked();
+
+    height: 36px;
+    border-radius: Theme.radius-md;
+    background: active
+        ? Theme.accent-soft
+        : (touch.has-hover ? Theme.bg-hover : transparent);
+
+    HorizontalLayout {
+        padding-left: Theme.space-md;
+        padding-right: Theme.space-md;
+        spacing: Theme.space-sm;
+
+        Text {
+            text: root.label;
+            font-family: Theme.font-sans;
+            font-size: Theme.font-base;
+            font-weight: active ? 600 : 500;
+            color: active ? Theme.accent : Theme.text-primary;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+
+        if root.count != "": Text {
+            text: root.count;
+            font-family: Theme.font-mono;
+            font-size: Theme.font-xs;
+            color: active ? Theme.accent : Theme.text-muted;
+            vertical-alignment: center;
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Reusable panel section heading with single-line subtitle metadata
+export component SectionHeading inherits VerticalLayout {
+    in property <string> title;
+    in property <string> subtitle;
+
+    spacing: 2px;
+
+    Text {
+        text: root.title;
+        font-family: Theme.font-sans;
+        font-size: Theme.font-lg;
+        font-weight: 600;
+        color: Theme.text-primary;
+    }
+
+    if root.subtitle != "": Text {
+        text: root.subtitle;
+        font-family: Theme.font-sans;
+        font-size: Theme.font-sm;
+        color: Theme.text-secondary;
+    }
+}
+
+// Reusable hairline key-value row (headers, meta tags, metrics)
+export component KeyValueRow inherits Rectangle {
+    in property <string> key-text;
+    in property <string> value-text;
+    in property <string> note-text;
+
+    min-height: 36px;
+    background: transparent;
+
+    VerticalLayout {
+        HorizontalLayout {
+            padding-top: Theme.space-sm;
+            padding-bottom: Theme.space-sm;
+            padding-left: Theme.space-md;
+            padding-right: Theme.space-md;
+            spacing: Theme.space-lg;
+
+            Text {
+                text: root.key-text;
+                width: 220px;
+                font-family: Theme.font-mono;
+                font-size: Theme.font-sm;
+                font-weight: 500;
+                color: Theme.text-primary;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+
+            Text {
+                text: root.value-text;
+                horizontal-stretch: 1;
+                font-family: Theme.font-mono;
+                font-size: Theme.font-sm;
+                color: Theme.text-secondary;
+                vertical-alignment: center;
+                wrap: word-wrap;
+            }
+
+            if root.note-text != "": Text {
+                text: root.note-text;
+                width: 110px;
+                horizontal-alignment: right;
+                font-family: Theme.font-sans;
+                font-size: Theme.font-xs;
+                color: Theme.text-muted;
+                vertical-alignment: center;
+            }
+        }
+
+        Rectangle {
+            height: 1px;
+            background: Theme.border-subtle;
+        }
+    }
+}
+
+// Reusable diagnostic row with text-paired severity label (zero hue-only signaling)
+export component DiagnosticRow inherits Rectangle {
+    in property <string> severity;
+    in property <string> code;
+    in property <string> message;
+    in property <string> detail;
+
+    min-height: 44px;
+
+    VerticalLayout {
+        HorizontalLayout {
+            padding-top: Theme.space-sm;
+            padding-bottom: Theme.space-sm;
+            padding-left: Theme.space-md;
+            padding-right: Theme.space-md;
+            spacing: Theme.space-md;
+
+            HorizontalLayout {
+                width: 82px;
+                spacing: 6px;
+                alignment: start;
+
+                RemixIcon {
+                    icon-size: 14px;
+                    icon-commands: severity == "error" ? RemixIcons.error
+                        : severity == "warn" ? RemixIcons.warning
+                        : severity == "pass" ? RemixIcons.check
+                        : RemixIcons.info;
+                    tint: severity == "error" ? Theme.status-error
+                        : severity == "warn" ? Theme.status-warn
+                        : severity == "pass" ? Theme.status-ok
+                        : Theme.status-info;
+                }
+
+                Text {
+                    text: severity == "error" ? "Error"
+                        : severity == "warn" ? "Warning"
+                        : severity == "pass" ? "Pass"
+                        : "Info";
+                    font-family: Theme.font-sans;
+                    font-size: Theme.font-sm;
+                    font-weight: 600;
+                    color: severity == "error" ? Theme.status-error
+                        : severity == "warn" ? Theme.status-warn
+                        : severity == "pass" ? Theme.status-ok
+                        : Theme.status-info;
+                    vertical-alignment: center;
+                }
+            }
+
+            Text {
+                text: root.code;
+                width: 140px;
+                font-family: Theme.font-mono;
+                font-size: Theme.font-xs;
+                color: Theme.text-muted;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 2px;
+
+                Text {
+                    text: root.message;
+                    font-family: Theme.font-sans;
+                    font-size: Theme.font-base;
+                    font-weight: 500;
+                    color: Theme.text-primary;
+                    wrap: word-wrap;
+                }
+
+                if root.detail != "": Text {
+                    text: root.detail;
+                    font-family: Theme.font-mono;
+                    font-size: Theme.font-xs;
+                    color: Theme.text-secondary;
+                    wrap: word-wrap;
+                }
+            }
+        }
+
+        Rectangle {
+            height: 1px;
+            background: Theme.border-subtle;
+        }
+    }
+}
+
+// Reusable empty state panel
+export component EmptyState inherits Rectangle {
+    in property <string> title;
+    in property <string> description;
+
+    VerticalLayout {
+        alignment: center;
+        spacing: Theme.space-sm;
+        padding: Theme.space-xl;
+
+        Text {
+            text: root.title;
+            horizontal-alignment: center;
+            font-family: Theme.font-sans;
+            font-size: Theme.font-md;
+            font-weight: 600;
+            color: Theme.text-primary;
+        }
+
+        Text {
+            text: root.description;
+            horizontal-alignment: center;
+            font-family: Theme.font-sans;
+            font-size: Theme.font-base;
+            color: Theme.text-secondary;
+            wrap: word-wrap;
+        }
+    }
+}

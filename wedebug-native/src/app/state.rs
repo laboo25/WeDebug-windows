@@ -4,7 +4,8 @@ use crate::core::cdp::CdpSnapshot;
 use crate::core::module::{AssetEntry, DiagnosticEntry, KeyValueEntry};
 use crate::registry::ModuleRegistry;
 use crate::{
-    AssetRow, BrowserTabItem, DiagnosticItem, KeyValueItem, MainWindow, ModuleNavItem,
+    AssetRow, BrowserTabItem, DiagnosticItem, ElementNodeItem, KeyValueItem, MainWindow,
+    ModuleNavItem,
 };
 
 #[derive(Clone)]
@@ -185,6 +186,10 @@ fn clear_report_view(window: &MainWindow, registry: &ModuleRegistry) {
     window.set_metric_issues("—".into());
     window.set_issue_count(0);
     window.set_cdp_status("".into());
+    window.set_selected_element_index(-1);
+    window.set_selected_element_selector("".into());
+    window.set_selected_element_detail("".into());
+    window.set_element_nodes(ModelRc::new(VecModel::from(Vec::<ElementNodeItem>::new())));
     sync_nav_modules(window, registry, None);
 }
 
@@ -208,6 +213,7 @@ pub fn apply_report(window: &MainWindow, registry: &ModuleRegistry, report: &Ins
     }
     if let Some(m) = report.modules.get("elements") {
         window.set_elements_items(to_kv_model(&m.key_values));
+        window.set_element_nodes(to_element_nodes_model(&m.key_values));
     }
     if let Some(m) = report.modules.get("console") {
         window.set_console_items(to_diag_model(&m.diagnostics));
@@ -256,6 +262,7 @@ pub fn apply_cdp_snapshot(window: &MainWindow, snap: &CdpSnapshot) {
     }
     if !snap.elements_entries.is_empty() {
         window.set_elements_items(to_kv_model(&snap.elements_entries));
+        window.set_element_nodes(to_element_nodes_model(&snap.elements_entries));
     }
     if !snap.console_entries.is_empty() {
         window.set_console_items(to_diag_model(&snap.console_entries));
@@ -312,4 +319,33 @@ fn to_diag_model(rows: &[DiagnosticEntry]) -> ModelRc<DiagnosticItem> {
         })
         .collect();
     ModelRc::new(VecModel::from(mapped))
+}
+
+fn to_element_nodes_model(rows: &[KeyValueEntry]) -> ModelRc<ElementNodeItem> {
+    let mut nodes = Vec::new();
+    for (idx, r) in rows.iter().enumerate() {
+        let leading_spaces = r.key.chars().take_while(|c| *c == ' ').count();
+        let depth = (leading_spaces / 2).min(8) as i32;
+        let trimmed_key = r.key.trim();
+        let tag = trimmed_key
+            .trim_start_matches('<')
+            .trim_end_matches('>')
+            .to_string();
+        let selector = if tag.is_empty() {
+            trimmed_key.to_string()
+        } else {
+            tag.clone()
+        };
+        nodes.push(ElementNodeItem {
+            index: idx as i32,
+            tag: tag.into(),
+            id: "".into(),
+            class_name: "".into(),
+            attributes: r.value.clone().into(),
+            text_preview: r.note.clone().into(),
+            depth,
+            selector: selector.into(),
+        });
+    }
+    ModelRc::new(VecModel::from(nodes))
 }

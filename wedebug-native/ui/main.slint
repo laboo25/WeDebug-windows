@@ -6,12 +6,15 @@ import {
     KeyValueItem,
     DiagnosticItem,
     AssetRow,
+    CdpTargetItem,
+    ElementNodeItem,
 } from "styles/global.slint";
 import { RemixIcons } from "styles/icons.slint";
 import {
     RemixIcon,
     ActionButton,
     BrowserIconButton,
+    WindowControlButton,
     BrowserTab,
     DevToolTab,
     MetricTile,
@@ -27,11 +30,14 @@ export {
     KeyValueItem,
     DiagnosticItem,
     AssetRow,
+    CdpTargetItem,
+    ElementNodeItem,
 }
 
 export component MainWindow inherits Window {
-    title: "WeDebug — Website Debugger (v0.7.0-beta)";
+    title: "WeDebug — Website Debugger (v0.10.0-beta)";
     icon: @image-url("../assets/app-icon.svg");
+    no-frame: true;
     min-width: 420px;
     min-height: 540px;
     preferred-width: 1280px;
@@ -41,7 +47,8 @@ export component MainWindow inherits Window {
     property <bool> is-compact: root.width < Theme.bp-compact;
 
     // Version & active debugger tab state bridged from Rust
-    in property <string> app-version: "0.7.0-beta";
+    in property <string> app-version: "0.10.0-beta";
+    in-out property <bool> is-maximized: false;
     in property <[BrowserTabItem]> browser-tabs: [];
     in property <[string]> recent-urls: [];
     in property <bool> can-go-back: false;
@@ -54,11 +61,24 @@ export component MainWindow inherits Window {
     in-out property <string> active-module: "overview";
     in-out property <bool> is-loading: false;
     in property <bool> is-cdp-busy: false;
+    in property <bool> is-scan-busy: false;
     in property <bool> is-eval-busy: false;
+    in property <bool> is-cdp-pick-busy: false;
     in property <string> cdp-status: "";
+    in property <string> remote-note: "";
     in property <string> status-summary: "";
     in property <string> error-message: "";
     in property <bool> has-report: false;
+
+    // Inspect Mode (Standard / Split Screen / Floating Mode) & click-to-select element state
+    in-out property <string> inspect-layout: "standard";
+    in-out property <bool> is-pick-mode: false;
+    in-out property <int> selected-element-index: -1;
+    in-out property <string> selected-element-selector: "";
+    in-out property <string> selected-element-detail: "";
+    in-out property <length> float-x: 42px;
+    in-out property <length> float-y: 112px;
+    in-out property <bool> float-collapsed: false;
 
     // Summary metrics for active tab
     in property <string> metric-status: "—";
@@ -86,10 +106,16 @@ export component MainWindow inherits Window {
     in property <[KeyValueItem]> redux-items: [];
     in property <[KeyValueItem]> lightroom-items: [];
     in property <[KeyValueItem]> server-items: [];
+    in property <[CdpTargetItem]> cdp-targets: [];
+    in property <[KeyValueItem]> adb-items: [];
+    in property <[ElementNodeItem]> element-nodes: [];
 
     // Debugger navigation & tab callbacks handled in Rust main.rs
     callback inspect-url(string);
     callback attach-cdp();
+    callback scan-cdp-targets();
+    callback attach-cdp-target(string, string, string);
+    callback check-adb();
     callback detach-cdp();
     callback eval-cdp(string);
     callback clear-console();
@@ -105,69 +131,144 @@ export component MainWindow inherits Window {
     callback go-back();
     callback go-forward();
     callback reload-tab();
+    callback drag-window(float, float);
+    callback minimize-window();
+    callback toggle-maximize();
+    callback close-window();
+    callback set-inspect-layout(string);
+    callback toggle-pick-mode();
+    callback select-element(int, string, string);
+    callback pick-element-cdp();
 
-    VerticalLayout {
-        // 1. Debugger Tab Strip
-        Rectangle {
-            height: Theme.tabbar-height;
-            background: Theme.bg-chrome;
+    Rectangle {
+        border-width: root.is-maximized ? 0px : 1px;
+        border-color: Theme.border-subtle;
+        background: Theme.bg-surface;
 
-            HorizontalLayout {
-                padding-left: Theme.space-sm;
-                padding-right: Theme.space-sm;
-                padding-top: 4px;
-                padding-bottom: 4px;
-                spacing: 6px;
-                alignment: start;
+        VerticalLayout {
+            // 1. Custom Frameless Titlebar + Debugger Tab Strip
+            Rectangle {
+                height: Theme.tabbar-height;
+                background: Theme.bg-chrome;
 
-                // App icon on tab strip
                 HorizontalLayout {
-                    spacing: 6px;
-                    padding-left: 4px;
-                    padding-right: 4px;
+                    padding-left: Theme.space-sm;
+                    padding-right: 0px;
+                    padding-top: 0px;
+                    padding-bottom: 0px;
+                    spacing: 4px;
                     alignment: start;
 
-                    VerticalLayout {
-                        alignment: center;
-                        Image {
-                            source: @image-url("../assets/app-icon.svg");
-                            width: 20px;
-                            height: 20px;
+                    // Draggable App Brand Area
+                    Rectangle {
+                        height: Theme.tabbar-height;
+                        background: transparent;
+
+                        TouchArea {
+                            moved => {
+                                if (self.pressed) {
+                                    root.drag-window((self.mouse-x - self.pressed-x) / 1px, (self.mouse-y - self.pressed-y) / 1px);
+                                }
+                            }
+                            double-clicked => { root.toggle-maximize(); }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 6px;
+                            padding-left: 4px;
+                            padding-right: 6px;
+                            alignment: start;
+
+                            VerticalLayout {
+                                alignment: center;
+                                Image {
+                                    source: @image-url("../assets/app-icon.svg");
+                                    width: 18px;
+                                    height: 18px;
+                                }
+                            }
+
+                            if !is-compact: Text {
+                                text: "WeDebug";
+                                font-family: Theme.font-sans;
+                                font-size: Theme.font-sm;
+                                font-weight: 600;
+                                color: Theme.text-primary;
+                                vertical-alignment: center;
+                            }
                         }
                     }
 
-                    if !is-compact: Text {
-                        text: "WeDebug";
-                        font-family: Theme.font-sans;
-                        font-size: Theme.font-sm;
-                        font-weight: 600;
-                        color: Theme.text-primary;
-                        vertical-alignment: center;
+                    // Dynamic debugger tabs
+                    for tab in root.browser-tabs: VerticalLayout {
+                        alignment: end;
+                        min-width: 112px;
+                        max-width: 220px;
+                        horizontal-stretch: 1;
+                        BrowserTab {
+                            tab-id: tab.id;
+                            title: tab.title;
+                            active: tab.active;
+                            loading: tab.loading;
+                            closable: root.browser-tabs.length > 1;
+                            selected(id) => { root.select-tab(id); }
+                            closed(id) => { root.close-tab(id); }
+                        }
+                    }
+
+                    // New tab (+) button
+                    VerticalLayout {
+                        alignment: center;
+                        BrowserIconButton {
+                            icon-commands: RemixIcons.plus;
+                            icon-size: 16px;
+                            button-size: 28px;
+                            clicked => { root.new-tab(); }
+                        }
+                    }
+
+                    // Draggable empty titlebar space (double-click to maximize/restore)
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        height: Theme.tabbar-height;
+                        background: transparent;
+
+                        TouchArea {
+                            moved => {
+                                if (self.pressed) {
+                                    root.drag-window((self.mouse-x - self.pressed-x) / 1px, (self.mouse-y - self.pressed-y) / 1px);
+                                }
+                            }
+                            double-clicked => { root.toggle-maximize(); }
+                        }
+                    }
+
+                    // Custom Windows Caption Controls (Minimize / Maximize-Restore / Close)
+                    HorizontalLayout {
+                        spacing: 0px;
+                        alignment: end;
+
+                        WindowControlButton {
+                            icon-commands: RemixIcons.minimize;
+                            icon-size: 12px;
+                            clicked => { root.minimize-window(); }
+                        }
+
+                        WindowControlButton {
+                            icon-commands: root.is-maximized ? RemixIcons.restore : RemixIcons.maximize;
+                            icon-size: 11px;
+                            clicked => { root.toggle-maximize(); }
+                        }
+
+                        WindowControlButton {
+                            icon-commands: RemixIcons.close;
+                            icon-size: 14px;
+                            danger: true;
+                            clicked => { root.close-window(); }
+                        }
                     }
                 }
-
-                // Dynamic debugger tabs
-                for tab in root.browser-tabs: BrowserTab {
-                    tab-id: tab.id;
-                    title: tab.title;
-                    active: tab.active;
-                    loading: tab.loading;
-                    closable: root.browser-tabs.length > 1;
-                    selected(id) => { root.select-tab(id); }
-                    closed(id) => { root.close-tab(id); }
-                }
-
-                // New tab (+) button
-                BrowserIconButton {
-                    icon-commands: RemixIcons.plus;
-                    icon-size: 16px;
-                    button-size: 28px;
-                    clicked => { root.new-tab(); }
-                }
-
-                Rectangle { horizontal-stretch: 1; }
             }
-        }
 
         // 2. UX-Friendly Navigation & URL Omnibox Toolbar
         Rectangle {
@@ -327,6 +428,40 @@ export component MainWindow inherits Window {
                                 enabled: !root.is-cdp-busy;
                                 clicked => { root.attach-cdp(); }
                             }
+
+                            ActionButton {
+                                label: root.is-pick-mode ? "Picking" : "Pick";
+                                icon-commands: RemixIcons.cursor-select;
+                                height: 30px;
+                                min-width: 68px;
+                                primary: root.is-pick-mode;
+                                enabled: root.has-report;
+                                clicked => { root.toggle-pick-mode(); }
+                            }
+
+                            ActionButton {
+                                label: "Split";
+                                icon-commands: RemixIcons.split;
+                                height: 30px;
+                                min-width: 68px;
+                                primary: root.inspect-layout == "split";
+                                enabled: root.has-report;
+                                clicked => {
+                                    root.set-inspect-layout(root.inspect-layout == "split" ? "standard" : "split");
+                                }
+                            }
+
+                            ActionButton {
+                                label: "Float";
+                                icon-commands: RemixIcons.float-win;
+                                height: 30px;
+                                min-width: 68px;
+                                primary: root.inspect-layout == "floating";
+                                enabled: root.has-report;
+                                clicked => {
+                                    root.set-inspect-layout(root.inspect-layout == "floating" ? "standard" : "floating");
+                                }
+                            }
                         }
                     }
 
@@ -397,7 +532,12 @@ export component MainWindow inherits Window {
             background: Theme.bg-canvas;
 
             VerticalLayout {
-                padding: is-compact ? Theme.space-md : Theme.space-xl;
+                padding-top: is-compact ? Theme.space-md : Theme.space-xl;
+                padding-bottom: is-compact ? Theme.space-md : Theme.space-xl;
+                padding-right: is-compact ? Theme.space-md : Theme.space-xl;
+                padding-left: (!is-compact && root.has-report && root.inspect-layout == "split")
+                    ? (root.width / 2) + 8px
+                    : (is-compact ? Theme.space-md : Theme.space-xl);
                 spacing: is-compact ? Theme.space-md : Theme.space-lg;
 
                 // Error Banner with Retry
@@ -437,7 +577,7 @@ export component MainWindow inherits Window {
                 }
 
                 // UX-Friendly Minimal Start Screen + Recent Inspections
-                if !root.has-report && !root.is-loading: VerticalLayout {
+                if !root.has-report && !root.is-loading && root.active-module != "remote": VerticalLayout {
                     vertical-stretch: 1;
                     alignment: center;
                     spacing: Theme.space-md;
@@ -462,7 +602,7 @@ export component MainWindow inherits Window {
                             color: Theme.text-primary;
                         }
                         Text {
-                            text: "Enter a public http(s) URL above and press Enter or Inspect.";
+                            text: "Inspect any website, API, or USB-connected mobile app WebView.";
                             horizontal-alignment: center;
                             font-family: Theme.font-sans;
                             font-size: Theme.font-base;
@@ -478,11 +618,21 @@ export component MainWindow inherits Window {
                         }
                     }
 
-                    // One-click starter URLs
+                    // One-click starter URLs + Remote Mobile Debug shortcut
                     HorizontalLayout {
                         alignment: center;
                         spacing: Theme.space-xs;
 
+                        ActionButton {
+                            label: "Remote Mobile";
+                            height: 30px;
+                            min-width: 112px;
+                            primary: true;
+                            clicked => {
+                                root.active-module = "remote";
+                                root.select-module("remote");
+                            }
+                        }
                         ActionButton {
                             label: "example.com";
                             height: 30px;
@@ -494,12 +644,6 @@ export component MainWindow inherits Window {
                             height: 30px;
                             min-width: 102px;
                             clicked => { root.inspect-url("https://rust-lang.org"); }
-                        }
-                        ActionButton {
-                            label: "slint.dev";
-                            height: 30px;
-                            min-width: 82px;
-                            clicked => { root.inspect-url("https://slint.dev"); }
                         }
                     }
 
@@ -696,8 +840,8 @@ export component MainWindow inherits Window {
                     }
                 }
 
-                // Active DevTools Module Panel
-                if root.has-report && !root.is-loading: Rectangle {
+                // Active DevTools Module Panel (Remote works without a loaded URL report)
+                if (root.has-report || root.active-module == "remote") && !root.is-loading: Rectangle {
                     vertical-stretch: 1;
                     background: transparent;
 
@@ -721,14 +865,124 @@ export component MainWindow inherits Window {
 
                             if root.active-module == "elements": VerticalLayout {
                                 spacing: Theme.space-md;
-                                SectionHeading {
-                                    title: "Elements & DOM Outline";
-                                    subtitle: "Parsed DOM landmarks, meta tags, headings, or live CDP DOM preview.";
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    SectionHeading {
+                                        title: "Elements & DOM Outline";
+                                        subtitle: "Click any node below (or inside Split/Float preview) to inspect its selector.";
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        HorizontalLayout {
+                                            spacing: 6px;
+                                            ActionButton {
+                                                label: root.is-cdp-pick-busy ? "Click in Browser..." : "Pick (CDP)";
+                                                icon-commands: RemixIcons.cursor-select;
+                                                height: 28px;
+                                                min-width: 108px;
+                                                primary: root.is-cdp-pick-busy;
+                                                enabled: !root.is-cdp-pick-busy;
+                                                clicked => { root.pick-element-cdp(); }
+                                            }
+                                        }
+                                    }
                                 }
-                                for row in root.elements-items: KeyValueRow {
-                                    key-text: row.key;
-                                    value-text: row.value;
-                                    note-text: row.note;
+
+                                if root.selected-element-selector != "": Rectangle {
+                                    background: Theme.bg-surface;
+                                    border-width: 1px;
+                                    border-color: Theme.status-info;
+                                    border-radius: Theme.radius-md;
+
+                                    VerticalLayout {
+                                        padding: Theme.space-sm;
+                                        spacing: 4px;
+                                        HorizontalLayout {
+                                            alignment: space-between;
+                                            Text {
+                                                text: "Selected Element · " + root.selected-element-selector;
+                                                font-family: Theme.font-mono;
+                                                font-size: Theme.font-sm;
+                                                font-weight: 600;
+                                                color: Theme.status-info;
+                                                vertical-alignment: center;
+                                                horizontal-stretch: 1;
+                                                overflow: elide;
+                                            }
+                                            VerticalLayout {
+                                                alignment: center;
+                                                ActionButton {
+                                                    label: "Clear";
+                                                    height: 24px;
+                                                    min-width: 54px;
+                                                    clicked => { root.select-element(-1, "", ""); }
+                                                }
+                                            }
+                                        }
+                                        Text {
+                                            text: root.selected-element-detail;
+                                            font-family: Theme.font-mono;
+                                            font-size: Theme.font-xs;
+                                            color: Theme.text-secondary;
+                                            wrap: word-wrap;
+                                        }
+                                    }
+                                }
+
+                                if root.element-nodes.length > 0: VerticalLayout {
+                                    spacing: 2px;
+                                    for node in root.element-nodes: Rectangle {
+                                        min-height: 28px;
+                                        border-radius: Theme.radius-sm;
+                                        background: node.index == root.selected-element-index
+                                            ? Theme.bg-surface-alt
+                                            : (el-touch.has-hover ? Theme.bg-hover : transparent);
+                                        border-width: node.index == root.selected-element-index ? 1px : 0px;
+                                        border-color: Theme.status-info;
+
+                                        HorizontalLayout {
+                                            padding-left: 8px + node.depth * 14px;
+                                            padding-right: 8px;
+                                            padding-top: 4px;
+                                            padding-bottom: 4px;
+                                            spacing: 8px;
+
+                                            Text {
+                                                text: "<" + node.tag + ">";
+                                                font-family: Theme.font-mono;
+                                                font-size: Theme.font-xs;
+                                                font-weight: 600;
+                                                color: node.index == root.selected-element-index ? Theme.status-info : Theme.text-primary;
+                                                vertical-alignment: center;
+                                            }
+
+                                            Text {
+                                                text: node.attributes;
+                                                font-family: Theme.font-mono;
+                                                font-size: Theme.font-xs;
+                                                color: Theme.text-secondary;
+                                                vertical-alignment: center;
+                                                horizontal-stretch: 1;
+                                                overflow: elide;
+                                            }
+                                        }
+
+                                        el-touch := TouchArea {
+                                            mouse-cursor: root.is-pick-mode ? crosshair : pointer;
+                                            clicked => {
+                                                root.select-element(node.index, node.selector, node.attributes);
+                                            }
+                                        }
+                                    }
+                                }
+
+                                if root.element-nodes.length == 0: VerticalLayout {
+                                    spacing: Theme.space-xs;
+                                    for row in root.elements-items: KeyValueRow {
+                                        key-text: row.key;
+                                        value-text: row.value;
+                                        note-text: row.note;
+                                    }
                                 }
                             }
 
@@ -945,10 +1199,405 @@ export component MainWindow inherits Window {
                                     note-text: row.note;
                                 }
                             }
+
+                            if root.active-module == "remote": VerticalLayout {
+                                spacing: Theme.space-md;
+
+                                SectionHeading {
+                                    title: "Remote Mobile & Device Debugging";
+                                    subtitle: root.remote-note != "" ? root.remote-note : "Debug Android WebView apps, mobile Chrome, iOS Safari (via proxy), or desktop tabs over 127.0.0.1 CDP.";
+                                }
+
+                                // User-friendly Remote Controls Bar
+                                HorizontalLayout {
+                                    spacing: Theme.space-sm;
+                                    alignment: start;
+
+                                    Text {
+                                        text: "Port:";
+                                        font-family: Theme.font-sans;
+                                        font-size: Theme.font-sm;
+                                        color: Theme.text-secondary;
+                                        vertical-alignment: center;
+                                    }
+
+                                    Rectangle {
+                                        width: 68px;
+                                        height: 32px;
+                                        border-radius: Theme.radius-sm;
+                                        background: Theme.bg-surface;
+                                        border-width: 1px;
+                                        border-color: remote-port-input.has-focus ? Theme.border-strong : Theme.border-subtle;
+                                        clip: true;
+
+                                        remote-port-input := TextInput {
+                                            text <=> root.cdp-port;
+                                            font-family: Theme.font-mono;
+                                            font-size: Theme.font-xs;
+                                            color: Theme.text-primary;
+                                            horizontal-alignment: center;
+                                            vertical-alignment: center;
+                                            single-line: true;
+                                            width: parent.width;
+                                            height: parent.height;
+                                        }
+                                    }
+
+                                    ActionButton {
+                                        label: root.is-scan-busy ? "Scanning..." : "Scan Targets";
+                                        height: 32px;
+                                        min-width: 108px;
+                                        primary: true;
+                                        enabled: !root.is-scan-busy;
+                                        clicked => { root.scan-cdp-targets(); }
+                                    }
+
+                                    ActionButton {
+                                        label: "Check ADB (USB)";
+                                        height: 32px;
+                                        min-width: 124px;
+                                        clicked => { root.check-adb(); }
+                                    }
+
+                                    ActionButton {
+                                        label: root.is-cdp-busy ? "Attaching..." : "Quick Attach";
+                                        height: 32px;
+                                        min-width: 108px;
+                                        enabled: !root.is-cdp-busy;
+                                        clicked => { root.attach-cdp(); }
+                                    }
+                                }
+
+                                // Discovered Mobile WebViews / Browser Tabs
+                                if root.cdp-targets.length > 0: VerticalLayout {
+                                    spacing: Theme.space-xs;
+                                    Text {
+                                        text: "Discovered Targets (Click Attach to Debug Live)";
+                                        font-family: Theme.font-sans;
+                                        font-size: Theme.font-sm;
+                                        font-weight: 600;
+                                        color: Theme.text-primary;
+                                    }
+                                    for target in root.cdp-targets: Rectangle {
+                                        min-height: 48px;
+                                        border-radius: Theme.radius-md;
+                                        background: Theme.bg-surface;
+                                        border-width: 1px;
+                                        border-color: Theme.border-subtle;
+
+                                        HorizontalLayout {
+                                            padding: Theme.space-sm;
+                                            spacing: Theme.space-md;
+
+                                            VerticalLayout {
+                                                horizontal-stretch: 1;
+                                                spacing: 2px;
+                                                Text {
+                                                    text: target.title;
+                                                    font-family: Theme.font-sans;
+                                                    font-size: Theme.font-base;
+                                                    font-weight: 600;
+                                                    color: Theme.text-primary;
+                                                    overflow: elide;
+                                                }
+                                                Text {
+                                                    text: target.target-type + " · " + target.url;
+                                                    font-family: Theme.font-mono;
+                                                    font-size: Theme.font-xs;
+                                                    color: Theme.text-secondary;
+                                                    overflow: elide;
+                                                }
+                                            }
+
+                                            VerticalLayout {
+                                                alignment: center;
+                                                ActionButton {
+                                                    label: "Attach";
+                                                    height: 28px;
+                                                    min-width: 72px;
+                                                    primary: true;
+                                                    enabled: !root.is-cdp-busy;
+                                                    clicked => {
+                                                        root.attach-cdp-target(target.ws-url, target.title, target.url);
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // USB-Connected Android Devices via ADB
+                                if root.adb-items.length > 0: VerticalLayout {
+                                    spacing: Theme.space-xs;
+                                    Text {
+                                        text: "Connected Android USB Devices (ADB)";
+                                        font-family: Theme.font-sans;
+                                        font-size: Theme.font-sm;
+                                        font-weight: 600;
+                                        color: Theme.text-primary;
+                                    }
+                                    for dev in root.adb-items: KeyValueRow {
+                                        key-text: dev.key;
+                                        value-text: dev.value;
+                                        note-text: dev.note;
+                                    }
+                                }
+
+                                // Quick 3-Step Mobile Connection Cheat Sheet
+                                VerticalLayout {
+                                    spacing: Theme.space-xs;
+                                    Text {
+                                        text: "Quick Mobile Setup Commands";
+                                        font-family: Theme.font-sans;
+                                        font-size: Theme.font-sm;
+                                        font-weight: 600;
+                                        color: Theme.text-primary;
+                                    }
+                                    KeyValueRow {
+                                        key-text: "Android App WebView";
+                                        value-text: "adb forward tcp:" + root.cdp-port + " localabstract:webview_devtools_remote_<PID>";
+                                        note-text: "Step 1";
+                                    }
+                                    KeyValueRow {
+                                        key-text: "Find WebView PID";
+                                        value-text: "adb shell grep -a webview_devtools_remote /proc/net/unix";
+                                        note-text: "Helper";
+                                    }
+                                    KeyValueRow {
+                                        key-text: "Android Chrome";
+                                        value-text: "adb forward tcp:" + root.cdp-port + " localabstract:chrome_devtools_remote";
+                                        note-text: "Mobile Web";
+                                    }
+                                    KeyValueRow {
+                                        key-text: "iOS Safari / WKWebView";
+                                        value-text: "ios_webkit_debug_proxy -c null:9221,:" + root.cdp-port;
+                                        note-text: "Free Proxy";
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
         }
+    }
+
+    // Split Screen Interactive Preview Overlay (Docked Left Panel alongside DevTools)
+    if root.has-report && root.inspect-layout == "split" && !root.is-compact: Rectangle {
+        x: 1px;
+        y: Theme.tabbar-height + Theme.navbar-height + Theme.devtabs-height + 2px;
+        width: (root.width / 2) - 8px;
+        height: root.height - (Theme.tabbar-height + Theme.navbar-height + Theme.devtabs-height + 4px);
+        background: Theme.bg-surface;
+        border-width: 1px;
+        border-color: Theme.border-strong;
+
+        VerticalLayout {
+            Rectangle {
+                height: 34px;
+                background: Theme.bg-chrome;
+
+                HorizontalLayout {
+                    padding-left: Theme.space-sm;
+                    padding-right: Theme.space-sm;
+                    spacing: Theme.space-xs;
+                    alignment: space-between;
+
+                    Text {
+                        text: root.is-pick-mode ? "Split Preview · Click any node to select" : "Split Preview · Interactive DOM Map";
+                        font-family: Theme.font-sans;
+                        font-size: Theme.font-xs;
+                        font-weight: 600;
+                        color: root.is-pick-mode ? Theme.status-info : Theme.text-primary;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                        overflow: elide;
+                    }
+
+                    VerticalLayout {
+                        alignment: center;
+                        ActionButton {
+                            label: "Close Split";
+                            height: 24px;
+                            min-width: 82px;
+                            clicked => { root.set-inspect-layout("standard"); }
+                        }
+                    }
+                }
+            }
+
+            ScrollView {
+                VerticalLayout {
+                    padding: Theme.space-sm;
+                    spacing: 4px;
+
+                    for node in root.element-nodes: Rectangle {
+                        min-height: 32px;
+                        border-radius: Theme.radius-sm;
+                        background: node.index == root.selected-element-index
+                            ? Theme.bg-surface-alt
+                            : (sp-touch.has-hover ? Theme.bg-hover : Theme.bg-canvas);
+                        border-width: 1px;
+                        border-color: node.index == root.selected-element-index ? Theme.status-info : Theme.border-subtle;
+
+                        HorizontalLayout {
+                            padding-left: 8px + node.depth * 12px;
+                            padding-right: 8px;
+                            spacing: 6px;
+
+                            Text {
+                                text: "<" + node.tag + ">";
+                                font-family: Theme.font-mono;
+                                font-size: Theme.font-xs;
+                                font-weight: 600;
+                                color: node.index == root.selected-element-index ? Theme.status-info : Theme.text-primary;
+                                vertical-alignment: center;
+                            }
+
+                            Text {
+                                text: node.attributes;
+                                font-family: Theme.font-mono;
+                                font-size: Theme.font-xs;
+                                color: Theme.text-muted;
+                                vertical-alignment: center;
+                                horizontal-stretch: 1;
+                                overflow: elide;
+                            }
+                        }
+
+                        sp-touch := TouchArea {
+                            mouse-cursor: root.is-pick-mode ? crosshair : pointer;
+                            clicked => {
+                                root.select-element(node.index, node.selector, node.attributes);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Floating Mode Draggable & Collapsible DevTools Inspector Card
+    if root.has-report && root.inspect-layout == "floating": Rectangle {
+        x: root.float-x;
+        y: root.float-y;
+        width: min(460px, root.width - 32px);
+        height: root.float-collapsed ? 38px : min(400px, root.height - 130px);
+        background: Theme.bg-surface;
+        border-width: 1px;
+        border-color: Theme.border-strong;
+        border-radius: Theme.radius-md;
+        clip: true;
+
+        VerticalLayout {
+            Rectangle {
+                height: 36px;
+                background: Theme.bg-chrome;
+
+                TouchArea {
+                    moved => {
+                        if (self.pressed) {
+                            root.float-x = max(8px, min(root.width - 180px, root.float-x + (self.mouse-x - self.pressed-x)));
+                            root.float-y = max(Theme.tabbar-height + Theme.navbar-height, min(root.height - 44px, root.float-y + (self.mouse-y - self.pressed-y)));
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    padding-left: Theme.space-sm;
+                    padding-right: Theme.space-xs;
+                    spacing: 4px;
+                    alignment: space-between;
+
+                    Text {
+                        text: "Floating Inspector · " + (root.selected-element-selector != "" ? root.selected-element-selector : root.active-module);
+                        font-family: Theme.font-sans;
+                        font-size: Theme.font-xs;
+                        font-weight: 600;
+                        color: Theme.text-primary;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                        overflow: elide;
+                    }
+
+                    VerticalLayout {
+                        alignment: center;
+                        HorizontalLayout {
+                            spacing: 2px;
+                            ActionButton {
+                                label: "Split";
+                                height: 24px;
+                                min-width: 50px;
+                                clicked => { root.set-inspect-layout("split"); }
+                            }
+                            BrowserIconButton {
+                                icon-commands: root.float-collapsed ? RemixIcons.maximize : RemixIcons.minimize;
+                                icon-size: 11px;
+                                button-size: 24px;
+                                clicked => { root.float-collapsed = !root.float-collapsed; }
+                            }
+                            BrowserIconButton {
+                                icon-commands: RemixIcons.close;
+                                icon-size: 12px;
+                                button-size: 24px;
+                                clicked => { root.set-inspect-layout("standard"); }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if !root.float-collapsed: ScrollView {
+                VerticalLayout {
+                    padding: Theme.space-sm;
+                    spacing: Theme.space-xs;
+
+                    if root.selected-element-selector != "": KeyValueRow {
+                        key-text: "Selected";
+                        value-text: root.selected-element-selector;
+                        note-text: root.selected-element-detail;
+                    }
+
+                    for node in root.element-nodes: Rectangle {
+                        min-height: 28px;
+                        border-radius: Theme.radius-sm;
+                        background: node.index == root.selected-element-index ? Theme.bg-surface-alt : transparent;
+                        border-width: node.index == root.selected-element-index ? 1px : 0px;
+                        border-color: Theme.status-info;
+
+                        HorizontalLayout {
+                            padding-left: 6px + node.depth * 10px;
+                            padding-right: 6px;
+                            spacing: 6px;
+                            Text {
+                                text: "<" + node.tag + ">";
+                                font-family: Theme.font-mono;
+                                font-size: Theme.font-xs;
+                                font-weight: 600;
+                                color: node.index == root.selected-element-index ? Theme.status-info : Theme.text-primary;
+                                vertical-alignment: center;
+                            }
+                            Text {
+                                text: node.attributes;
+                                font-family: Theme.font-mono;
+                                font-size: Theme.font-xs;
+                                color: Theme.text-secondary;
+                                vertical-alignment: center;
+                                horizontal-stretch: 1;
+                                overflow: elide;
+                            }
+                        }
+
+                        fl-touch := TouchArea {
+                            mouse-cursor: root.is-pick-mode ? crosshair : pointer;
+                            clicked => {
+                                root.select-element(node.index, node.selector, node.attributes);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
     }
 }

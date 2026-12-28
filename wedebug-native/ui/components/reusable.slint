@@ -100,6 +100,39 @@ export component BrowserIconButton inherits Rectangle {
     }
 }
 
+// Reusable custom titlebar caption button (Minimize, Maximize/Restore, Close)
+export component WindowControlButton inherits Rectangle {
+    in property <string> icon-commands;
+    in property <bool> danger: false;
+    in property <length> icon-size: 13px;
+    callback clicked();
+
+    width: 46px;
+    height: Theme.tabbar-height;
+    background: touch.has-hover
+        ? (root.danger ? #c42b1c : Theme.bg-hover)
+        : transparent;
+
+    HorizontalLayout {
+        alignment: center;
+        VerticalLayout {
+            alignment: center;
+            RemixIcon {
+                icon-commands: root.icon-commands;
+                icon-size: root.icon-size;
+                tint: (root.danger && touch.has-hover)
+                    ? #ffffff
+                    : (touch.has-hover ? Theme.text-primary : Theme.text-secondary);
+            }
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: default;
+        clicked => { root.clicked(); }
+    }
+}
+
 // Reusable browser tab in the top tab strip
 export component BrowserTab inherits Rectangle {
     in property <int> tab-id;

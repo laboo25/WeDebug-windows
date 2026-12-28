@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::process::Command;
 use std::time::Duration;
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{json, Value};
@@ -11,8 +12,17 @@ use crate::core::module::{DiagnosticEntry, KeyValueEntry};
 /// Default Chrome DevTools Protocol remote debugging port.
 pub const DEFAULT_CDP_PORT: u16 = 9222;
 
-/// Structured live telemetry captured from a user's existing Edge/Chrome/WebView2 tab
-/// over the loopback Chrome DevTools Protocol WebSocket (0 MB bundled browser engine).
+/// Represents a discoverable browser tab or Android WebView debug target.
+#[derive(Debug, Clone)]
+pub struct CdpTarget {
+    pub title: String,
+    pub url: String,
+    pub target_type: String,
+    pub ws_url: String,
+}
+
+/// Structured live telemetry captured from a user's existing Edge/Chrome/WebView2
+/// or USB-forwarded mobile Android Chrome / WebView tab over loopback CDP (0 MB bundled engine).
 #[derive(Debug, Clone, Default)]
 pub struct CdpSnapshot {
     pub target_title: String,
@@ -66,7 +76,9 @@ pub fn parse_port(raw: &str) -> Result<u16, String> {
     Ok(port)
 }
 
-async fn resolve_loopback_target(port: u16) -> Result<(String, String, String, String), String> {
+/// Lists all discoverable loopback CDP targets (desktop tabs, Android Chrome tabs,
+/// Android WebView apps forwarded via `adb forward`, or iOS proxy targets).
+pub async fn list_targets(port: u16) -> Result<Vec<CdpTarget>, String> {
     if port == 0 {
         return Err("Invalid debugging port. Use a port between 1 and 65535 (default 9222).".into());
     }
@@ -79,8 +91,8 @@ async fn resolve_loopback_target(port: u16) -> Result<(String, String, String, S
 
     let resp = client.get(&list_url).send().await.map_err(|_| {
         format!(
-            "No local browser debugger detected on 127.0.0.1:{}. Launch Edge or Chrome with --remote-debugging-port={}",
-            port, port
+            "No debug target found on 127.0.0.1:{}. For mobile: run adb forward tcp:{} localabstract:webview_devtools_remote_<PID> (or launch Edge/Chrome with --remote-debugging-port={}).",
+            port, port, port
         )
     })?;
 
@@ -88,64 +100,148 @@ async fn resolve_loopback_target(port: u16) -> Result<(String, String, String, S
         return Err(format!("Local CDP endpoint returned HTTP {}.", resp.status()));
     }
 
-    let targets: Vec<Value> = resp
+    let raw_targets: Vec<Value> = resp
         .json()
         .await
         .map_err(|e| format!("Invalid CDP /json/list response: {}", e))?;
 
-    let target = targets
+    let mut targets = Vec::new();
+    for t in &raw_targets {
+        let Some(ws_url) = t.get("webSocketDebuggerUrl").and_then(Value::as_str) else {
+            continue;
+        };
+        if !is_loopback_ws_url(ws_url) {
+            continue;
+        }
+        let target_type = t
+            .get("type")
+            .and_then(Value::as_str)
+            .unwrap_or("page")
+            .to_string();
+        let title = t
+            .get("title")
+            .and_then(Value::as_str)
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or("Untitled Target")
+            .to_string();
+        let url_str = t
+            .get("url")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string();
+        targets.push(CdpTarget {
+            title,
+            url: url_str,
+            target_type,
+            ws_url: ws_url.to_string(),
+        });
+    }
+
+    if targets.is_empty() {
+        return Err("CDP endpoint responded, but no attachable page/WebView targets were open.".into());
+    }
+
+    Ok(targets)
+}
+
+/// Checks USB-connected Android devices using free Android Platform-Tools (`adb devices -l`).
+/// Runs directly with no shell invocation to stay completely safe from command injection.
+pub fn check_adb_devices() -> Result<Vec<KeyValueEntry>, String> {
+    let output = Command::new("adb")
+        .args(["devices", "-l"])
+        .output()
+        .map_err(|_| {
+            "ADB not found in PATH. Install free Android Platform-Tools to scan USB-connected Android phones.".to_string()
+        })?;
+
+    if !output.status.success() {
+        let err = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        return Err(if err.is_empty() {
+            "adb devices returned a non-zero exit status.".into()
+        } else {
+            format!("ADB error: {}", err)
+        });
+    }
+
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let mut rows = Vec::new();
+    for line in stdout.lines().skip(1) {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let mut parts = trimmed.split_whitespace();
+        let serial = parts.next().unwrap_or("unknown");
+        let state = parts.next().unwrap_or("unknown");
+        let rest = parts.collect::<Vec<_>>().join(" ");
+        rows.push(KeyValueEntry {
+            key: serial.to_string(),
+            value: if rest.is_empty() {
+                state.to_string()
+            } else {
+                format!("{} · {}", state, rest)
+            },
+            note: if state == "device" {
+                "Ready".into()
+            } else {
+                state.to_string()
+            },
+        });
+    }
+
+    if rows.is_empty() {
+        rows.push(KeyValueEntry {
+            key: "USB Devices".into(),
+            value: "No Android devices detected. Enable USB Debugging and reconnect via USB.".into(),
+            note: "ADB".into(),
+        });
+    }
+
+    Ok(rows)
+}
+
+/// Attaches directly to the first discoverable page/WebView target on the given loopback port.
+pub async fn attach_and_capture(port: u16) -> Result<CdpSnapshot, String> {
+    let targets = list_targets(port).await?;
+    let selected = targets
         .iter()
-        .find(|t| {
-            t.get("type").and_then(Value::as_str) == Some("page")
-                && t.get("webSocketDebuggerUrl")
-                    .and_then(Value::as_str)
-                    .map(is_loopback_ws_url)
-                    .unwrap_or(false)
-        })
-        .ok_or_else(|| "No attachable local page tab found at CDP endpoint.".to_string())?;
+        .find(|t| t.target_type == "page")
+        .unwrap_or(&targets[0]);
+    attach_target_by_ws(&selected.ws_url, &selected.title, &selected.url).await
+}
 
-    let ws_url = target
-        .get("webSocketDebuggerUrl")
-        .and_then(Value::as_str)
-        .ok_or_else(|| "Missing webSocketDebuggerUrl on CDP target.".to_string())?
-        .to_string();
-
-    if !is_loopback_ws_url(&ws_url) {
+/// Attaches directly to a user-selected mobile WebView, Chrome Android, or desktop tab.
+pub async fn attach_target_by_ws(
+    ws_url: &str,
+    title: &str,
+    url_str: &str,
+) -> Result<CdpSnapshot, String> {
+    if !is_loopback_ws_url(ws_url) {
         return Err("Refusing to connect to non-loopback WebSocket debugger URL.".into());
     }
 
-    let title = target
-        .get("title")
-        .and_then(Value::as_str)
-        .unwrap_or("Live CDP Tab")
-        .to_string();
-    let url_str = target
-        .get("url")
-        .and_then(Value::as_str)
-        .unwrap_or("")
-        .to_string();
-    let origin = Url::parse(&url_str)
+    let origin = Url::parse(url_str)
         .ok()
         .map(|u| u.origin().ascii_serialization())
         .unwrap_or_default();
 
-    Ok((ws_url, title, url_str, origin))
+    capture_over_ws(ws_url, title, url_str, &origin).await
 }
 
-/// Connects strictly to a local loopback CDP endpoint (e.g., 127.0.0.1:9222),
-/// collects a bounded snapshot of DOM tree, console/Log events, network requests & failures,
-/// cookies (redacted), and storage APIs/keys/IndexedDB/CacheStorage/ServiceWorkers/Quota.
-pub async fn attach_and_capture(port: u16) -> Result<CdpSnapshot, String> {
-    let (ws_url, title, url_str, origin) = resolve_loopback_target(port).await?;
-
+async fn capture_over_ws(
+    ws_url: &str,
+    title: &str,
+    url_str: &str,
+    origin: &str,
+) -> Result<CdpSnapshot, String> {
     let mut snapshot = CdpSnapshot {
-        target_title: title,
-        target_url: url_str,
-        target_origin: origin.clone(),
+        target_title: title.to_string(),
+        target_url: url_str.to_string(),
+        target_origin: origin.to_string(),
         ..Default::default()
     };
 
-    let (ws_stream, _) = connect_async(ws_url.as_str())
+    let (ws_stream, _) = connect_async(ws_url)
         .await
         .map_err(|e| format!("Failed to open CDP WebSocket: {}", e))?;
 
@@ -597,15 +693,20 @@ pub async fn attach_and_capture(port: u16) -> Result<CdpSnapshot, String> {
 }
 
 /// Evaluates a developer-entered JS expression strictly inside their own attached
-/// local loopback Edge/Chrome/WebView2 tab and returns the result as a DiagnosticEntry.
+/// local loopback Edge/Chrome/WebView2 or forwarded mobile WebView tab.
 pub async fn evaluate_expression(port: u16, expression: &str) -> Result<DiagnosticEntry, String> {
     let expr = expression.trim();
     if expr.is_empty() {
         return Err("Enter a JavaScript expression to evaluate on the attached tab.".into());
     }
 
-    let (ws_url, _title, target_url, _origin) = resolve_loopback_target(port).await?;
-    let (ws_stream, _) = connect_async(ws_url.as_str())
+    let targets = list_targets(port).await?;
+    let selected = targets
+        .iter()
+        .find(|t| t.target_type == "page")
+        .unwrap_or(&targets[0]);
+
+    let (ws_stream, _) = connect_async(selected.ws_url.as_str())
         .await
         .map_err(|e| format!("Failed to open CDP WebSocket: {}", e))?;
 
@@ -664,7 +765,7 @@ pub async fn evaluate_expression(port: u16, expression: &str) -> Result<Diagnost
                     severity: "info".into(),
                     code: "EVAL".into(),
                     message: val_str,
-                    detail: format!("> {} · {}", expr, target_url),
+                    detail: format!("> {} · {}", expr, selected.url),
                 });
             }
         }
@@ -675,6 +776,133 @@ pub async fn evaluate_expression(port: u16, expression: &str) -> Result<Diagnost
 
     let _ = write.close().await;
     Ok(result)
+}
+
+/// Activates native Chrome/Edge/WebView2 click-to-select overlay (`Overlay.setInspectMode`)
+/// on the attached loopback tab and returns the clicked node's tag, attributes, and selector.
+pub async fn pick_element_via_cdp(port: u16) -> Result<KeyValueEntry, String> {
+    let targets = list_targets(port).await?;
+    let selected = targets
+        .iter()
+        .find(|t| t.target_type == "page")
+        .unwrap_or(&targets[0]);
+
+    let (ws_stream, _) = connect_async(&selected.ws_url)
+        .await
+        .map_err(|e| format!("Failed to open CDP WebSocket: {}", e))?;
+    let (mut write, mut read) = ws_stream.split();
+
+    let init_cmds = [
+        json!({ "id": 1, "method": "DOM.enable" }),
+        json!({ "id": 2, "method": "Overlay.enable" }),
+        json!({
+            "id": 3,
+            "method": "Overlay.setInspectMode",
+            "params": {
+                "mode": "searchForNode",
+                "highlightConfig": {
+                    "showInfo": true,
+                    "showStyles": false,
+                    "contentColor": { "r": 56, "g": 189, "b": 248, "a": 0.25 },
+                    "borderColor": { "r": 56, "g": 189, "b": 248, "a": 0.9 }
+                }
+            }
+        }),
+    ];
+
+    for cmd in &init_cmds {
+        write
+            .send(Message::Text(cmd.to_string()))
+            .await
+            .map_err(|e| format!("Failed to enable CDP element picker: {}", e))?;
+    }
+
+    let picked = tokio::time::timeout(Duration::from_secs(20), async {
+        let mut requested_backend_id: Option<i64> = None;
+
+        while let Some(msg_res) = read.next().await {
+            let Ok(Message::Text(text)) = msg_res else {
+                continue;
+            };
+            let Ok(payload) = serde_json::from_str::<Value>(&text) else {
+                continue;
+            };
+
+            if payload.get("method").and_then(Value::as_str) == Some("Overlay.inspectNodeRequested") {
+                if let Some(backend_id) = payload.pointer("/params/backendNodeId").and_then(Value::as_i64) {
+                    requested_backend_id = Some(backend_id);
+                    let describe_cmd = json!({
+                        "id": 4,
+                        "method": "DOM.describeNode",
+                        "params": { "backendNodeId": backend_id }
+                    });
+                    let _ = write.send(Message::Text(describe_cmd.to_string())).await;
+                }
+            } else if payload.get("id").and_then(Value::as_u64) == Some(4) && requested_backend_id.is_some() {
+                let node = payload.pointer("/result/node").cloned().unwrap_or(Value::Null);
+                let tag = node
+                    .get("localName")
+                    .and_then(Value::as_str)
+                    .filter(|s| !s.is_empty())
+                    .or_else(|| node.get("nodeName").and_then(Value::as_str))
+                    .unwrap_or("node")
+                    .to_ascii_lowercase();
+
+                let mut id_attr = String::new();
+                let mut cls_attr = String::new();
+                let mut attr_pairs = Vec::new();
+                if let Some(arr) = node.get("attributes").and_then(Value::as_array) {
+                    let mut i = 0;
+                    while i + 1 < arr.len() {
+                        if let (Some(k), Some(v)) = (arr[i].as_str(), arr[i + 1].as_str()) {
+                            if k == "id" {
+                                id_attr = v.to_string();
+                            } else if k == "class" {
+                                cls_attr = v.to_string();
+                            }
+                            if attr_pairs.len() < 6 {
+                                attr_pairs.push(format!("{}=\"{}\"", k, v));
+                            }
+                        }
+                        i += 2;
+                    }
+                }
+
+                let selector = if !id_attr.is_empty() {
+                    format!("{}#{}", tag, id_attr)
+                } else if let Some(first_cls) = cls_attr.split_whitespace().next() {
+                    format!("{}.{}", tag, first_cls)
+                } else {
+                    tag.clone()
+                };
+
+                let detail = if attr_pairs.is_empty() {
+                    format!("<{}> (no attributes)", tag)
+                } else {
+                    format!("<{} {}>", tag, attr_pairs.join(" "))
+                };
+
+                return Ok(KeyValueEntry {
+                    key: selector,
+                    value: detail,
+                    note: "CDP Pick".into(),
+                });
+            }
+        }
+        Err("CDP WebSocket closed before an element was clicked.".to_string())
+    })
+    .await
+    .map_err(|_| "Timed out waiting for element click in the attached browser (20s).".to_string())?;
+
+    let reset_cmd = json!({
+        "id": 5,
+        "method": "Overlay.setInspectMode",
+        "params": { "mode": "none", "highlightConfig": {} }
+    });
+    let _ = write.send(Message::Text(reset_cmd.to_string())).await;
+    let _ = write.close().await;
+
+    picked
 }
 
 fn collect_dom_preview(node: &Value, depth: usize, out: &mut Vec<KeyValueEntry>) {

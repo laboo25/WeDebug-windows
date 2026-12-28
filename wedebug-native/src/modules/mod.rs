@@ -8,6 +8,7 @@ pub mod overview;
 pub mod performance;
 pub mod react_toolkit;
 pub mod redux_toolkit;
+pub mod remote_debug;
 pub mod security_headers;
 pub mod server_debug;
 pub mod storage;
@@ -22,11 +23,16 @@ pub fn register_default_modules(registry: &mut ModuleRegistry) {
     registry.register(network::NetworkModule);
     registry.register(cookies::CookiesModule);
     registry.register(storage::StorageModule);
-    registry.register(security_headers::DiagnosticsModule);
+    registry.register(diagnostics_module());
     registry.register(assets_links::AssetsLinksModule);
     registry.register(performance::PerformanceModule);
     registry.register(react_toolkit::ReactToolkitModule);
     registry.register(redux_toolkit::ReduxToolkitModule);
     registry.register(lightroom_tools::LightroomToolsModule);
     registry.register(server_debug::ServerDebugModule);
+    registry.register(remote_debug::RemoteDebugModule);
+}
+
+fn diagnostics_module() -> security_headers::DiagnosticsModule {
+    security_headers::DiagnosticsModule
 }

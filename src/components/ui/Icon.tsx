@@ -17,7 +17,16 @@ export type IconName =
   | 'refresh'
   | 'plus'
   | 'lock'
-  | 'globe';
+  | 'globe'
+  | 'window-minimize'
+  | 'window-maximize'
+  | 'window-restore'
+  | 'layout-split'
+  | 'window-float'
+  | 'cursor-select'
+  | 'desktop'
+  | 'tablet'
+  | 'smartphone';
 
 const REMIX_CLASS_MAP: Record<IconName, string> = {
   sun: 'ri-sun-line',
@@ -39,6 +48,15 @@ const REMIX_CLASS_MAP: Record<IconName, string> = {
   plus: 'ri-add-line',
   lock: 'ri-lock-line',
   globe: 'ri-global-line',
+  'window-minimize': 'ri-subtract-line',
+  'window-maximize': 'ri-checkbox-blank-line',
+  'window-restore': 'ri-checkbox-multiple-blank-line',
+  'layout-split': 'ri-layout-column-line',
+  'window-float': 'ri-picture-in-picture-2-line',
+  'cursor-select': 'ri-cursor-line',
+  desktop: 'ri-computer-line',
+  tablet: 'ri-tablet-line',
+  smartphone: 'ri-smartphone-line',
 };
 
 export interface IconProps {

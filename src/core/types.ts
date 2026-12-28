@@ -225,6 +225,8 @@ export interface NativeFileSummary {
   size: number;
 }
 
+export type InspectLayoutMode = 'standard' | 'split' | 'floating';
+
 export interface ModuleContextProps {
   report: InspectionReport | null;
   isLoading: boolean;
@@ -235,6 +237,10 @@ export interface ModuleContextProps {
   onAccentChange: (accent: string) => void;
   isDark: boolean;
   onToggleTheme: () => void;
+  selectedElementIndex?: number | null;
+  onSelectElement?: (index: number | null) => void;
+  isPickMode?: boolean;
+  onTogglePickMode?: () => void;
 }
 
 export type ModuleGroup = 'Inspector' | 'Project';
@@ -259,4 +265,7 @@ export interface BrowserTabState {
   report: InspectionReport | null;
   isLoading: boolean;
   error: string | null;
+  layoutMode: InspectLayoutMode;
+  isPickMode: boolean;
+  selectedElementIndex: number | null;
 }

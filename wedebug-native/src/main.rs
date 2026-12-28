@@ -449,5 +449,251 @@ async fn main() -> Result<(), slint::PlatformError> {
         });
     });
 
+    // Custom frameless titlebar controls (pure Slint Window API)
+    let win_drag = window.as_weak();
+    window.on_drag_window(move |dx_logical, dy_logical| {
+        if let Some(ui) = win_drag.upgrade() {
+            if ui.window().is_maximized() {
+                return;
+            }
+            let pos = ui.window().position();
+            let scale = ui.window().scale_factor();
+            let dx = (dx_logical * scale).round() as i32;
+            let dy = (dy_logical * scale).round() as i32;
+            ui.window()
+                .set_position(slint::PhysicalPosition::new(pos.x + dx, pos.y + dy));
+        }
+    });
+
+    let win_min = window.as_weak();
+    window.on_minimize_window(move || {
+        if let Some(ui) = win_min.upgrade() {
+            ui.window().set_minimized(true);
+        }
+    });
+
+    let win_max = window.as_weak();
+    window.on_toggle_maximize(move || {
+        if let Some(ui) = win_max.upgrade() {
+            let next = !ui.window().is_maximized();
+            ui.window().set_maximized(next);
+            ui.set_is_maximized(next);
+        }
+    });
+
+    let win_close_app = window.as_weak();
+    window.on_close_window(move || {
+        if let Some(ui) = win_close_app.upgrade() {
+            let _ = ui.hide();
+        }
+    });
+
+    // Discover all open mobile WebView / Chrome Android / desktop CDP targets on loopback port
+    let win_scan = window.as_weak();
+    window.on_scan_cdp_targets(move || {
+        let port_raw = win_scan
+            .upgrade()
+            .map(|ui| ui.get_cdp_port().to_string())
+            .unwrap_or_else(|| cdp::DEFAULT_CDP_PORT.to_string());
+        let port = match cdp::parse_port(&port_raw) {
+            Ok(p) => p,
+            Err(err) => {
+                if let Some(ui) = win_scan.upgrade() {
+                    ui.set_error_message(err.into());
+                }
+                return;
+            }
+        };
+        if let Some(ui) = win_scan.upgrade() {
+            ui.set_is_scan_busy(true);
+            ui.set_error_message("".into());
+            ui.set_remote_note(format!("Scanning 127.0.0.1:{} for mobile and browser targets...", port).into());
+        }
+        let win_scan_done = win_scan.clone();
+        tokio::spawn(async move {
+            let outcome = cdp::list_targets(port).await;
+            let _ = slint::invoke_from_event_loop(move || {
+                if let Some(ui) = win_scan_done.upgrade() {
+                    ui.set_is_scan_busy(false);
+                    match outcome {
+                        Ok(list) => {
+                            let count = list.len();
+                            let mapped: Vec<CdpTargetItem> = list
+                                .into_iter()
+                                .map(|t| CdpTargetItem {
+                                    title: t.title.into(),
+                                    url: t.url.into(),
+                                    target_type: t.target_type.into(),
+                                    ws_url: t.ws_url.into(),
+                                })
+                                .collect();
+                            ui.set_cdp_targets(ModelRc::new(VecModel::from(mapped)));
+                            ui.set_remote_note(
+                                format!("Found {} debuggable target(s) on 127.0.0.1:{}.", count, port).into(),
+                            );
+                        }
+                        Err(err) => {
+                            ui.set_cdp_targets(ModelRc::new(VecModel::from(Vec::<CdpTargetItem>::new())));
+                            ui.set_remote_note("".into());
+                            ui.set_error_message(err.into());
+                        }
+                    }
+                }
+            });
+        });
+    });
+
+    // Attach directly to a selected mobile WebView or browser tab target
+    let win_attach_one = window.as_weak();
+    window.on_attach_cdp_target(move |ws_url, title, url| {
+        let ws = ws_url.to_string();
+        let t = title.to_string();
+        let u = url.to_string();
+        if let Some(ui) = win_attach_one.upgrade() {
+            ui.set_is_cdp_busy(true);
+            ui.set_error_message("".into());
+            ui.set_cdp_status(format!("Attaching to {}...", t).into());
+        }
+        let win_done = win_attach_one.clone();
+        tokio::spawn(async move {
+            let outcome = cdp::attach_target_by_ws(&ws, &t, &u).await;
+            let _ = slint::invoke_from_event_loop(move || {
+                if let Some(ui) = win_done.upgrade() {
+                    ui.set_is_cdp_busy(false);
+                    match outcome {
+                        Ok(snapshot) => {
+                            apply_cdp_snapshot(&ui, &snapshot);
+                            ui.set_active_module("console".into());
+                        }
+                        Err(err) => {
+                            ui.set_cdp_status("".into());
+                            ui.set_error_message(err.into());
+                        }
+                    }
+                }
+            });
+        });
+    });
+
+    // Check USB-connected Android devices using free Android Platform-Tools (`adb devices -l`)
+    let win_adb = window.as_weak();
+    window.on_check_adb(move || {
+        if let Some(ui) = win_adb.upgrade() {
+            ui.set_error_message("".into());
+            ui.set_remote_note("Checking USB-connected Android devices via ADB...".into());
+        }
+        let win_adb_done = win_adb.clone();
+        tokio::spawn(async move {
+            let outcome = tokio::task::spawn_blocking(cdp::check_adb_devices)
+                .await
+                .unwrap_or_else(|_| Err("ADB check task failed.".to_string()));
+            let _ = slint::invoke_from_event_loop(move || {
+                if let Some(ui) = win_adb_done.upgrade() {
+                    match outcome {
+                        Ok(entries) => {
+                            let mapped: Vec<KeyValueItem> = entries
+                                .into_iter()
+                                .map(|r| KeyValueItem {
+                                    key: r.key.into(),
+                                    value: r.value.into(),
+                                    note: r.note.into(),
+                                })
+                                .collect();
+                            let count = mapped.len();
+                            ui.set_adb_items(ModelRc::new(VecModel::from(mapped)));
+                            ui.set_remote_note(format!("ADB check finished ({} row(s)).", count).into());
+                        }
+                        Err(err) => {
+                            ui.set_remote_note("".into());
+                            ui.set_error_message(err.into());
+                        }
+                    }
+                }
+            });
+        });
+    });
+
+    // Inspect Mode: Standard / Split Screen / Floating Mode
+    let win_layout = window.as_weak();
+    window.on_set_inspect_layout(move |mode| {
+        if let Some(ui) = win_layout.upgrade() {
+            let next = mode.to_string();
+            if next == "standard" {
+                ui.set_is_pick_mode(false);
+            }
+            ui.set_inspect_layout(next.into());
+        }
+    });
+
+    // Toggle click-to-select Element Pick Mode
+    let win_pick = window.as_weak();
+    window.on_toggle_pick_mode(move || {
+        if let Some(ui) = win_pick.upgrade() {
+            let next = !ui.get_is_pick_mode();
+            ui.set_is_pick_mode(next);
+            if next && ui.get_inspect_layout().as_str() == "standard" && ui.get_has_report() {
+                ui.set_inspect_layout("split".into());
+            }
+        }
+    });
+
+    // Select an element node from Split/Float preview or Elements outline
+    let win_sel_el = window.as_weak();
+    window.on_select_element(move |idx, selector, detail| {
+        if let Some(ui) = win_sel_el.upgrade() {
+            ui.set_selected_element_index(idx);
+            ui.set_selected_element_selector(selector);
+            ui.set_selected_element_detail(detail);
+            if idx >= 0 {
+                ui.set_active_module("elements".into());
+            }
+        }
+    });
+
+    // Trigger real browser/mobile WebView click-to-select via CDP Overlay.setInspectMode
+    let win_cdp_pick = window.as_weak();
+    window.on_pick_element_cdp(move || {
+        let port_raw = win_cdp_pick
+            .upgrade()
+            .map(|ui| ui.get_cdp_port().to_string())
+            .unwrap_or_else(|| cdp::DEFAULT_CDP_PORT.to_string());
+        let port = match cdp::parse_port(&port_raw) {
+            Ok(p) => p,
+            Err(err) => {
+                if let Some(ui) = win_cdp_pick.upgrade() {
+                    ui.set_error_message(err.into());
+                }
+                return;
+            }
+        };
+
+        if let Some(ui) = win_cdp_pick.upgrade() {
+            ui.set_is_cdp_pick_busy(true);
+            ui.set_error_message("".into());
+            ui.set_cdp_status(format!("Click any element in the attached browser (127.0.0.1:{})...", port).into());
+        }
+        let win_done = win_cdp_pick.clone();
+        tokio::spawn(async move {
+            let outcome = cdp::pick_element_via_cdp(port).await;
+            let _ = slint::invoke_from_event_loop(move || {
+                if let Some(ui) = win_done.upgrade() {
+                    ui.set_is_cdp_pick_busy(false);
+                    match outcome {
+                        Ok(picked) => {
+                            ui.set_selected_element_index(0);
+                            ui.set_selected_element_selector(picked.key.clone().into());
+                            ui.set_selected_element_detail(picked.value.clone().into());
+                            ui.set_cdp_status(format!("Picked element: {}", picked.key).into());
+                            ui.set_active_module("elements".into());
+                        }
+                        Err(err) => {
+                            ui.set_error_message(err.into());
+                        }
+                    }
+                }
+            });
+        });
+    });
+
     window.run()
 }

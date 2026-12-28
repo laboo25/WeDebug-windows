@@ -11,7 +11,10 @@ const BETA_PHASES = [
   { key: 'Phase 6 · Debug Browser UI', value: 'Multi-tab debug chrome, Back/Forward/Reload, rounded URL omnibox, horizontal DevTools tabs (bookmarks removed)', note: 'Complete' },
   { key: 'Phase 7 · UX Workflow', value: 'Inline Inspect & clear-URL, 2px loading bar, clickable metric jump strip, Diagnostics count highlight, recent history, Retry button, Ctrl+K focus, export toast', note: 'Complete' },
   { key: 'Phase 8 · Lightweight DevTools & CDP', value: 'Elements, Console, Network, Cookies (redacted), and Storage tabs + pure-Rust loopback CDP Attach (0 MB bundled engine)', note: 'Complete' },
-  { key: 'Phase 9 · Complete Core DevTools', value: `Node Inspector & CSS selector copy, Console search/clear/copy/live JS Evaluate + Log.entryAdded, Network probe/cURL/failures/scope filters, Cookie audit drawer & remediation copy, Storage keys/IndexedDB/CacheStorage/SW/Quota & localStorage manager — synced v${APP_INFO.fullVersion}`, note: 'Complete' },
+  { key: 'Phase 9 · Complete Core DevTools', value: 'Node Inspector & CSS selector copy, Console search/clear/copy/live JS Evaluate + Log.entryAdded, Network probe/cURL/failures/scope filters, Cookie audit drawer & remediation copy, Storage keys/IndexedDB/CacheStorage/SW/Quota & localStorage manager', note: 'Complete' },
+  { key: 'Phase 10 · Custom Frameless Titlebar', value: 'Borderless native window (no-frame: true) with integrated tab strip, drag-to-move, double-click maximize, and Windows Minimize/Maximize/Close caption controls (0.8.0-beta)', note: 'Complete' },
+  { key: 'Phase 11 · Remote Mobile Debugging & UI Polish', value: 'Dedicated Remote tab for Android WebView apps, Android Chrome, iOS Safari/WKWebView proxy, and desktop browsers via free adb/CDP; native target picker, USB ADB check, start-screen shortcut & tab tooltips (0.9.0-beta)', note: 'Complete' },
+  { key: 'Phase 12 · Inspect Mode (Split, Float & Element Picker)', value: `Standard/Split Screen/Floating Mode workspace, interactive click-to-select DOM canvas + sandboxed HTML preview, Alt+I shortcut, bi-directional Elements Node Inspector sync, and native CDP Overlay.setInspectMode picker — synced v${APP_INFO.fullVersion}`, note: 'Complete' },
 ];
 
 const ARCHITECTURE_ROWS = [

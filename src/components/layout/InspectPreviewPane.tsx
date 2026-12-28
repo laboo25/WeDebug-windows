@@ -1,0 +1,338 @@
+import { useMemo, useState } from 'react';
+import { buildSelectorPath, formatShortTag } from '../../core/domSelector';
+import type { ElementNodeEntry, InspectionReport } from '../../core/types';
+import { Icon } from '../ui';
+
+type PreviewViewport = 'desktop' | 'tablet' | 'mobile';
+type PreviewSource = 'interactive' | 'sandbox';
+
+interface TreeNode {
+  node: ElementNodeEntry;
+  index: number;
+  children: TreeNode[];
+}
+
+function buildNestedTree(nodes: ElementNodeEntry[]): TreeNode[] {
+  const roots: TreeNode[] = [];
+  const stack: TreeNode[] = [];
+
+  nodes.forEach((node, index) => {
+    const entry: TreeNode = { node, index, children: [] };
+    while (stack.length > 0 && stack[stack.length - 1].node.depth >= node.depth) {
+      stack.pop();
+    }
+    if (stack.length === 0) {
+      roots.push(entry);
+    } else {
+      stack[stack.length - 1].children.push(entry);
+    }
+    stack.push(entry);
+  });
+
+  return roots;
+}
+
+function getViewportWidthClass(viewport: PreviewViewport): string {
+  if (viewport === 'mobile') return 'max-w-[375px]';
+  if (viewport === 'tablet') return 'max-w-[768px]';
+  return 'max-w-full';
+}
+
+function getRoleHint(tag: string): string {
+  const t = tag.toLowerCase();
+  if (['header', 'nav', 'main', 'footer', 'aside', 'section', 'article'].includes(t)) return 'landmark';
+  if (['h1', 'h2', 'h3', 'h4', 'h5', 'h6'].includes(t)) return 'heading';
+  if (t === 'a') return 'link';
+  if (t === 'button') return 'button';
+  if (t === 'img' || t === 'svg' || t === 'picture') return 'media';
+  if (t === 'form' || t === 'input' || t === 'select' || t === 'textarea') return 'form';
+  return 'container';
+}
+
+function extractAttrValue(attributes: string, attrName: string): string {
+  const regex = new RegExp(`${attrName}="([^"]*)"`, 'i');
+  return attributes.match(regex)?.[1] ?? '';
+}
+
+export interface InspectPreviewPaneProps {
+  report: InspectionReport;
+  selectedElementIndex: number | null;
+  isPickMode: boolean;
+  onTogglePickMode: () => void;
+  onSelectElement: (index: number) => void;
+}
+
+/**
+ * Zero-engine interactive DOM canvas & sandboxed HTML preview.
+ * Supports hover bounding highlight and click-to-select synced with the Elements inspector.
+ */
+export function InspectPreviewPane({
+  report,
+  selectedElementIndex,
+  isPickMode,
+  onTogglePickMode,
+  onSelectElement,
+}: InspectPreviewPaneProps) {
+  const [viewport, setViewport] = useState<PreviewViewport>('desktop');
+  const [source, setSource] = useState<PreviewSource>('interactive');
+  const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
+
+  const nestedTree = useMemo(() => buildNestedTree(report.elementsTree), [report.elementsTree]);
+
+  const activeHover =
+    hoveredIndex !== null && report.elementsTree[hoveredIndex]
+      ? { node: report.elementsTree[hoveredIndex], index: hoveredIndex }
+      : null;
+
+  const activeHoverSelector = useMemo(
+    () => (activeHover ? buildSelectorPath(report.elementsTree, activeHover.index) : ''),
+    [activeHover, report.elementsTree],
+  );
+
+  const activeSelected =
+    selectedElementIndex !== null && report.elementsTree[selectedElementIndex]
+      ? { node: report.elementsTree[selectedElementIndex], index: selectedElementIndex }
+      : null;
+
+  const renderVisualNode = (item: TreeNode) => {
+    const { node, index, children } = item;
+    const role = getRoleHint(node.tag);
+    const isSelected = selectedElementIndex === index;
+    const isHovered = hoveredIndex === index;
+    const isSkipTag = node.tag === 'script' || node.tag === 'style' || node.tag === 'meta' || node.tag === 'link';
+
+    if (isSkipTag && !isSelected) {
+      return null;
+    }
+
+    const imgSrc = role === 'media' && node.tag === 'img' ? extractAttrValue(node.attributes, 'src') : '';
+    const imgAlt = role === 'media' && node.tag === 'img' ? extractAttrValue(node.attributes, 'alt') : '';
+
+    const outlineClass = isSelected
+      ? 'ring-2 ring-[var(--wd-status-info)] border-[var(--wd-status-info)] bg-[var(--wd-status-info)]/10'
+      : isHovered
+        ? isPickMode
+          ? 'ring-1 ring-[var(--wd-status-info)] border-[var(--wd-status-info)]/70 bg-[var(--wd-status-info)]/5'
+          : 'border-[var(--wd-border-strong)] bg-[var(--wd-bg-surface-alt)]'
+        : role === 'landmark'
+          ? 'border-[var(--wd-border-subtle)] bg-[var(--wd-bg-surface)]'
+          : role === 'button'
+            ? 'border-[var(--wd-border-strong)] bg-[var(--wd-bg-surface-alt)]'
+            : 'border-[var(--wd-border-subtle)]/70 bg-transparent';
+
+    const handleSelect = (e: React.MouseEvent) => {
+      e.stopPropagation();
+      onSelectElement(index);
+    };
+
+    const handleEnter = (e: React.MouseEvent) => {
+      e.stopPropagation();
+      setHoveredIndex(index);
+    };
+
+    const handleLeave = (e: React.MouseEvent) => {
+      e.stopPropagation();
+      setHoveredIndex((prev) => (prev === index ? null : prev));
+    };
+
+    const textClass =
+      node.tag === 'h1'
+        ? 'text-[18px] font-semibold tracking-[-0.02em] text-[var(--wd-text-primary)]'
+        : node.tag === 'h2'
+          ? 'text-[15px] font-semibold text-[var(--wd-text-primary)]'
+          : role === 'heading'
+            ? 'text-[13.5px] font-semibold text-[var(--wd-text-primary)]'
+            : role === 'link'
+              ? 'text-[12.5px] text-[var(--wd-status-info)] underline underline-offset-2'
+              : role === 'button'
+                ? 'text-[12px] font-medium text-[var(--wd-text-primary)]'
+                : 'text-[12.5px] text-[var(--wd-text-secondary)]';
+
+    return (
+      <div
+        key={`${node.tag}-${index}`}
+        role="button"
+        tabIndex={0}
+        onClick={handleSelect}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            e.stopPropagation();
+            onSelectElement(index);
+          }
+        }}
+        onMouseOver={handleEnter}
+        onMouseOut={handleLeave}
+        className={`relative rounded-[var(--wd-radius-sm)] border transition-colors duration-100 ${
+          isPickMode ? 'cursor-crosshair' : 'cursor-pointer'
+        } ${role === 'landmark' ? 'p-3' : role === 'button' ? 'inline-flex items-center px-3 py-1.5' : 'px-2.5 py-2'} ${outlineClass}`}
+      >
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <span className="wd-mono text-[10px] text-[var(--wd-text-muted)]">
+            {formatShortTag(node)}
+          </span>
+          {node.attributes && role !== 'media' && (
+            <span className="wd-mono max-w-[260px] truncate text-[10px] text-[var(--wd-text-muted)]">
+              {node.attributes}
+            </span>
+          )}
+        </div>
+
+        {role === 'media' && (
+          <div className="mt-1.5 flex items-center gap-2 rounded-[var(--wd-radius-sm)] border border-dashed border-[var(--wd-border-strong)] bg-[var(--wd-bg-canvas)] px-2.5 py-2 text-[11px] text-[var(--wd-text-muted)]">
+            <Icon name="globe" size="xs" />
+            <span className="wd-mono truncate">
+              {imgAlt || imgSrc || `<${node.tag}> media slot`}
+            </span>
+          </div>
+        )}
+
+        {node.textPreview && (
+          <p className={`mt-1 break-words leading-snug ${textClass}`}>
+            {node.textPreview}
+          </p>
+        )}
+
+        {children.length > 0 && (
+          <div className={`mt-2 ${node.tag === 'nav' || node.tag === 'header' ? 'flex flex-wrap gap-2' : 'space-y-2'}`}>
+            {children.map(renderVisualNode)}
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[var(--wd-bg-canvas)]">
+      {/* Compact Preview Toolbar */}
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--wd-border-subtle)] bg-[var(--wd-bg-surface)] px-3 py-2">
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={onTogglePickMode}
+            title="Click-to-select element mode (Alt+I)"
+            aria-pressed={isPickMode}
+            className={`wd-focus inline-flex h-[28px] items-center gap-1.5 rounded-[var(--wd-radius-sm)] border px-2.5 text-[11.5px] font-medium transition-colors ${
+              isPickMode
+                ? 'border-[var(--wd-status-info)] bg-[var(--wd-status-info)]/15 text-[var(--wd-status-info)]'
+                : 'border-[var(--wd-border-subtle)] bg-[var(--wd-bg-surface-alt)] text-[var(--wd-text-primary)] hover:bg-[var(--wd-bg-hover)]'
+            }`}
+          >
+            <Icon name="cursor-select" size="xs" />
+            <span>{isPickMode ? 'Picking…' : 'Pick Element'}</span>
+          </button>
+
+          <div className="flex items-center rounded-[var(--wd-radius-sm)] bg-[var(--wd-bg-surface-alt)] p-0.5 text-[11px]">
+            <button
+              type="button"
+              onClick={() => setSource('interactive')}
+              className={`wd-focus rounded-[4px] px-2 py-1 font-medium transition-colors ${
+                source === 'interactive'
+                  ? 'bg-[var(--wd-bg-surface)] text-[var(--wd-text-primary)]'
+                  : 'text-[var(--wd-text-secondary)] hover:text-[var(--wd-text-primary)]'
+              }`}
+            >
+              Interactive
+            </button>
+            <button
+              type="button"
+              onClick={() => setSource('sandbox')}
+              className={`wd-focus rounded-[4px] px-2 py-1 font-medium transition-colors ${
+                source === 'sandbox'
+                  ? 'bg-[var(--wd-bg-surface)] text-[var(--wd-text-primary)]'
+                  : 'text-[var(--wd-text-secondary)] hover:text-[var(--wd-text-primary)]'
+              }`}
+            >
+              Sandboxed HTML
+            </button>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1">
+          {([
+            { id: 'desktop', label: 'Desktop viewport', icon: 'desktop' },
+            { id: 'tablet', label: 'Tablet 768px', icon: 'tablet' },
+            { id: 'mobile', label: 'Mobile 375px', icon: 'smartphone' },
+          ] as const).map((vp) => (
+            <button
+              key={vp.id}
+              type="button"
+              aria-label={vp.label}
+              title={vp.label}
+              onClick={() => setViewport(vp.id)}
+              className={`wd-focus inline-flex h-[28px] w-[28px] items-center justify-center rounded-[var(--wd-radius-sm)] transition-colors ${
+                viewport === vp.id
+                  ? 'bg-[var(--wd-accent)] text-[var(--wd-accent-text)]'
+                  : 'text-[var(--wd-text-secondary)] hover:bg-[var(--wd-bg-hover)] hover:text-[var(--wd-text-primary)]'
+              }`}
+            >
+              <Icon name={vp.icon} size="xs" />
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Live Preview Canvas */}
+      <div
+        className={`min-h-0 flex-1 overflow-auto p-4 ${isPickMode ? 'cursor-crosshair' : ''}`}
+        onMouseLeave={() => setHoveredIndex(null)}
+      >
+        <div
+          className={`mx-auto w-full transition-[max-width] duration-200 ${getViewportWidthClass(viewport)}`}
+        >
+          <div className="overflow-hidden rounded-[var(--wd-radius-md)] border border-[var(--wd-border-subtle)] bg-[var(--wd-bg-surface)]">
+            {/* Minimal Viewport Header */}
+            <div className="flex items-center justify-between gap-2 border-b border-[var(--wd-border-subtle)] bg-[var(--wd-bg-surface-alt)] px-3 py-1.5 text-[11px] text-[var(--wd-text-muted)]">
+              <span className="wd-mono truncate">{report.finalUrl}</span>
+              <span className="wd-mono shrink-0">
+                {viewport === 'mobile' ? '375px' : viewport === 'tablet' ? '768px' : 'Fluid'}
+              </span>
+            </div>
+
+            {source === 'interactive' ? (
+              nestedTree.length === 0 ? (
+                <p className="p-8 text-center text-[12.5px] text-[var(--wd-text-muted)]">
+                  No parsed HTML elements available for interactive picking.
+                </p>
+              ) : (
+                <div className="space-y-2 p-3">
+                  {nestedTree.map(renderVisualNode)}
+                </div>
+              )
+            ) : (
+              <iframe
+                title={`Sandboxed preview of ${report.finalUrl}`}
+                sandbox=""
+                srcDoc={report.htmlSnippet || '<p style="font-family:sans-serif;padding:16px">Empty HTML response.</p>'}
+                className="h-[520px] w-full bg-white"
+              />
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Bottom Live Selection & Hover Readout Bar */}
+      <div className="flex h-[32px] shrink-0 items-center justify-between gap-3 border-t border-[var(--wd-border-subtle)] bg-[var(--wd-bg-surface)] px-3 text-[11px]">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="shrink-0 font-medium text-[var(--wd-text-muted)]">
+            {activeHover ? 'Hover' : activeSelected ? 'Selected' : isPickMode ? 'Pick Mode' : 'Preview'}
+          </span>
+          <span aria-hidden="true" className="text-[var(--wd-text-muted)]">·</span>
+          <span className="wd-mono truncate text-[var(--wd-text-primary)]">
+            {activeHover
+              ? `${activeHoverSelector} (depth ${activeHover.node.depth})`
+              : activeSelected
+                ? `${buildSelectorPath(report.elementsTree, activeSelected.index)} (depth ${activeSelected.node.depth})`
+                : isPickMode
+                  ? 'Move over any block and click to inspect in Elements'
+                  : `${report.elementsTree.length} selectable nodes · Alt+I to pick`}
+          </span>
+        </div>
+
+        <span className="shrink-0 text-[var(--wd-text-muted)]">
+          {source === 'sandbox' ? 'Scripts disabled' : 'Zero-JS safe canvas'}
+        </span>
+      </div>
+    </div>
+  );
+}

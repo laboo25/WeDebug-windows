@@ -5,6 +5,54 @@ Every project update must add or update its corresponding entry in this file and
 
 ---
 
+## `0.10.0-beta` — Inspect Mode (Split Screen, Floating Mode & Click-to-Select Elements)
+**Type:** New Feature  
+**Release Files:** `WeDebug-v0.10.0-setup-x64.exe` · `WeDebug-v0.10.0-portable-x64.exe`
+
+### Added
+- **3 Inspect Layout Modes (`Standard` / `Split` / `Float`)**: Added layout switcher in both the simulator (`BrowserChrome.tsx`, `App.tsx`) and native Windows app (`wedebug-native/ui/main.slint`, `src/main.rs`) with zero heavy bundled browser engine.
+  - **Split Screen**: Side-by-side interactive preview + DevTools inspector (with draggable vertical resize divider in the simulator and non-overlapping docked left preview in the native Slint app).
+  - **Floating Mode**: Full-width interactive preview canvas with a draggable, collapsible (and corner-resizable in simulator) floating DevTools window that can dock back to Split or close to Standard.
+- **Click-to-Select Element Picker (`Alt+I`)**:
+  - **Simulator (`InspectPreviewPane.tsx`, `domSelector.ts`)**: Interactive zero-JS DOM wireframe preview rendered from `report.elementsTree` (plus optional `sandbox=""` read-only HTML preview) with Desktop/Tablet `768px`/Mobile `375px` viewport switcher, hover highlight + selector readout bar, and bi-directional click-to-select sync with the `Elements` Node Inspector (auto-scrolls selected row into view).
+  - **Native (`wedebug-native/src/core/cdp.rs`, `src/app/state.rs`, `ui/main.slint`)**: Clickable `ElementNodeItem` preview list in `Elements`, Split Preview, and Floating Inspector, plus real **`Pick (CDP)`** via Chrome DevTools Protocol `Overlay.setInspectMode` (`searchForNode`) + `DOM.describeNode` to click elements directly inside an attached browser or USB mobile WebView.
+- **Shared DOM Selector Utility & Icons**: Extracted `src/core/domSelector.ts` (reused by `ElementsModule` and `InspectPreviewPane` with no duplication) and added `layout-split`, `window-float`, `cursor-select`, `desktop`, `tablet`, and `smartphone` icons.
+
+### Changed
+- Synced version **`0.10.0-beta`** across `package.json`, `index.html`, `server.ts`, `src/core/version.ts`, `wedebug-native/Cargo.toml`, `wedebug-native/ui/main.slint`, `wedebug-native/installer/wedebug.iss`, `wedebug-native/README.md`, `src/modules/ProjectModule.tsx`, and `beta-version.md`.
+
+---
+
+## `0.9.0-beta` — Remote Mobile Debugging & User-Friendly UI
+**Type:** New Feature  
+**Release Files:** `WeDebug-v0.9.0-setup-x64.exe` · `WeDebug-v0.9.0-portable-x64.exe`
+
+### Added
+- **Dedicated `Remote` Tab (`wedebug-native/src/modules/remote_debug.rs` & `src/modules/RemoteDebugModule.tsx`)**: Registered a new `Remote` module (`group: Inspector`, accessible without inspecting a URL first) for remote mobile debugging over loopback Chrome DevTools Protocol (CDP) using free, open-source tools (0 MB bundled browser engine).
+- **Mobile Setup Guides (Simulator)**: Added interactive platform tabs (`Android App (WebView)`, `Android Chrome`, `iOS Safari / WKWebView`, `Desktop Browser`), port presets (`9222`, `9223`, `9333`), custom port and Android `<PID>` inputs, 3-step visual setup cards, copy-ready `adb` / `ios-webkit-debug-proxy` commands, and an honest note that USB/ADB scanning requires the native Windows app.
+- **Native CDP Target Picker & ADB USB Check (`wedebug-native/src/core/cdp.rs`, `ui/main.slint`, `src/main.rs`)**: Added `CdpTarget` / `CdpTargetItem`, `list_targets(port)` (loopback-only `127.0.0.1:{port}/json/list`), `attach_target_by_ws(ws_url, title, url)` reusing shared `capture_over_ws(...)`, and `check_adb_devices()` running `adb devices -l` directly without shell invocation. Added `Scan Targets`, `Check ADB (USB)`, `Quick Attach`, discovered target list with per-row `Attach`, and connected USB device list in the native `Remote` panel.
+- **User-Friendly UI Polish**: Added a prominent **`Remote Mobile Debug`** / **`Remote Mobile`** shortcut button on the start screen in both apps and descriptive hover tooltips (`title`) on DevTools tabs in `DevToolsTabs.tsx`.
+
+### Changed
+- Synced version **`0.9.0-beta`** across `package.json`, `index.html`, `server.ts`, `src/core/version.ts`, `wedebug-native/Cargo.toml`, `wedebug-native/ui/main.slint`, `wedebug-native/installer/wedebug.iss`, `wedebug-native/README.md`, `src/modules/ProjectModule.tsx`, and `beta-version.md`.
+
+---
+
+## `0.8.0-beta` — Custom Frameless Titlebar
+**Type:** New Feature  
+**Release Files:** `WeDebug-v0.8.0-setup-x64.exe` · `WeDebug-v0.8.0-portable-x64.exe`
+
+### Added
+- **Native Custom Frameless Titlebar (`wedebug-native/`)**: Enabled `no-frame: true` on `MainWindow` with a crisp `1px` outer border when restored, draggable brand/empty titlebar regions, double-click to maximize/restore, and reusable Windows-style `WindowControlButton` controls (`Minimize`, `Maximize/Restore`, and `Close` with `#c42b1c` hover).
+- **Pure Slint Window Control Handlers (`wedebug-native/src/main.rs`)**: Added `drag-window`, `minimize-window`, `toggle-maximize`, and `close-window` using standard Slint 1.9 `Window` API (`position`, `scale_factor`, `set_position`, `set_minimized`, `set_maximized`, `hide`).
+- **Titlebar Vector Icons**: Added `minimize`, `maximize`, and `restore` paths to `wedebug-native/ui/styles/icons.slint` and matching Remix Icons (`window-minimize`, `window-maximize`, `window-restore`) to `src/components/ui/Icon.tsx`.
+- **Simulator Mirror (`BrowserChrome.tsx`)**: Added matching flush caption controls and double-click maximize/fullscreen toggle on the top tab strip.
+
+### Changed
+- Synced version **`0.8.0-beta`** across `package.json`, `index.html`, `server.ts`, `src/core/version.ts`, `wedebug-native/Cargo.toml`, `wedebug-native/ui/main.slint`, `wedebug-native/installer/wedebug.iss`, `wedebug-native/README.md`, `src/modules/ProjectModule.tsx`, and `beta-version.md`.
+
+---
+
 ## `0.7.0-beta` — Complete Elements, Console, Network, Cookies & Storage Suite
 **Type:** New Feature  
 **Release Files:** `WeDebug-v0.7.0-setup-x64.exe` · `WeDebug-v0.7.0-portable-x64.exe`

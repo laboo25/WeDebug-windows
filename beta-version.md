@@ -1,13 +1,13 @@
 # WeDebug — Beta Version Roadmap (`beta-version.md`)
 
-**Current Version:** `0.7.0-beta`  
-**Previous Version:** `0.6.0-beta`  
+**Current Version:** `0.10.0-beta`  
+**Previous Version:** `0.9.0-beta`  
 **Version Structure:** `major update.add new feature.fix bugs`  
 **GitHub Tag Policy:** Always unique (`v<version>`, automatically appending `-b<run_number>` if that tag already exists remotely)  
 **Main Project:** `wedebug-native/` (Rust + Slint, MIT License)  
 **Release Files (GitHub Release — no workflow artifact upload):**  
-- Setup Installer: `WeDebug-v0.7.0-setup-x64.exe`  
-- Portable Executable: `WeDebug-v0.7.0-portable-x64.exe`
+- Setup Installer: `WeDebug-v0.10.0-setup-x64.exe`  
+- Portable Executable: `WeDebug-v0.10.0-portable-x64.exe`
 
 ## Beta Phases Status
 
@@ -22,12 +22,27 @@
 | Phase 7 | UX-Friendly Debug Workflow | Complete | Added explicit `Inspect` & clear-URL (`×`) controls, 2px loading bar, clickable metric jump strip with semantic Status/Findings colors, debugger-first tab ordering, `Diagnostics` issue highlight, `Retry` button, `Recent inspections` history, `Ctrl+K` focus shortcut, and export toast feedback (`0.5.0-beta`). |
 | Phase 8 | Lightweight DevTools & Loopback CDP Attach | Complete | Added `Elements`, `Console`, `Network`, `Cookies` (redacted), and `Storage` tabs plus pure-Rust loopback CDP Attach (`tokio-tungstenite`, 0 MB bundled browser engine) in `wedebug-native/` (`0.6.0-beta`). |
 | Phase 9 | Complete Core DevTools Suite | Complete | Finished Node Inspector & CSS selector copy, Console search/clear/copy & live CDP JS Evaluate + `Log.entryAdded`, Network Request Inspector + live probe + cURL + `loadingFailed`, Cookie Audit Drawer & remediation copy, Storage keys/IndexedDB/CacheStorage/SW/Quota & WeDebug `localStorage` manager (`0.7.0-beta`). |
+| Phase 10 | Custom Frameless Titlebar | Complete | Replaced OS titlebar with custom frameless titlebar (`no-frame: true`), drag-to-move, double-click maximize, and flush Windows-style Minimize/Maximize-Restore/Close controls (`0.8.0-beta`). |
+| Phase 11 | Remote Mobile Debugging & UI Polish | Complete | Added dedicated `Remote` tab for Android WebView apps, Android Chrome, iOS Safari/WKWebView proxy, and desktop browsers using free `adb`/CDP; native target picker, USB ADB check, start-screen shortcut, and tab tooltips (`0.9.0-beta`). |
+| Phase 12 | Inspect Mode (Split, Float & Element Picker) | Complete | Added `Standard`/`Split`/`Float` modes, draggable/resizable Floating DevTools, interactive zero-JS click-to-select DOM canvas + sandboxed HTML preview (`Alt+I`), bi-directional `Elements` Node Inspector sync, and native CDP `Overlay.setInspectMode` picker (`0.10.0-beta`). |
 
 ## Version-by-Version Change Log
 
 > Full detailed changelog lives in [`CHANGELOG.md`](./CHANGELOG.md). Every future version update must update both `beta-version.md` and `CHANGELOG.md`.
 
-### `0.7.0-beta` (Current — New Feature)
+### `0.10.0-beta` (Current — New Feature)
+- **Added:** `Standard`, `Split Screen`, and `Floating Mode` inspect layouts in both `wedebug-native/` and the simulator, with resizable split divider, draggable/collapsible (and corner-resizable in simulator) Floating DevTools window, interactive zero-JS click-to-select DOM preview (`Alt+I`, Desktop/Tablet/Mobile viewports, plus `sandbox=""` HTML preview), bi-directional `Elements` Node Inspector sync, shared `src/core/domSelector.ts` utility, and real native **`Pick (CDP)`** via `Overlay.setInspectMode` + `DOM.describeNode`.
+- **Changed:** Bumped all version strings and EXE filenames to `0.10.0`.
+
+### `0.9.0-beta` (New Feature)
+- **Added:** Dedicated `Remote` tab (no URL inspection required) in both `wedebug-native/` and the simulator for remote mobile debugging over free loopback CDP (Android WebView apps, Android Chrome, iOS Safari/WKWebView via `ios-webkit-debug-proxy`, and desktop browsers). Added native `list_targets(port)`, `attach_target_by_ws(...)`, and no-shell `check_adb_devices()` (`adb devices -l`) with `Scan Targets`, `Check ADB (USB)`, `Quick Attach`, and per-row target `Attach`, plus interactive simulator setup commands, Start Screen `Remote Mobile Debug` shortcut, and DevTools tab tooltips.
+- **Changed:** Bumped all version strings and EXE filenames to `0.9.0`.
+
+### `0.8.0-beta` (New Feature)
+- **Added:** Custom frameless titlebar in `wedebug-native/` (`no-frame: true`, crisp 1px outer frame border when restored, draggable brand/empty strip, double-click maximize/restore, reusable `WindowControlButton` for Minimize/Maximize-Restore/Close with `#c42b1c` red hover), pure Slint `Window` API handlers in `src/main.rs`, and matching caption controls + fullscreen toggle in simulator `BrowserChrome.tsx`.
+- **Changed:** Added `minimize`/`maximize`/`restore` icons to both icon registries and bumped all version strings and EXE filenames to `0.8.0`.
+
+### `0.7.0-beta` (New Feature)
 - **Added:** Interactive Elements Node Inspector + CSS selector/HTML copy + depth filter + cross-tab search; Console search/clear/copy, configurable Edge/Chrome/Brave CDP launch builder, native `Log.entryAdded` (CORS/CSP/network errors), stack trace lines, custom CDP port input, `Detach`, and live JS Evaluate bar; Network scope/kind filters, Request Inspector drawer, Copy URL/cURL, live `/api/probe`, JSON export, native HTTP method/size/`Network.loadingFailed`; Cookie filter/search, Security Audit drawer, hardened `Set-Cookie` recommendation, redacted JSON export, native cookie size/lifetime; Storage multi-tab UI (`Overview`, `Referenced Keys`, `PWA & Cache`, `App Local Storage` manager) and native `IndexedDB`, `Cache Storage`, Service Workers, key byte sizes, and `Storage.getUsageAndQuota`.
 - **Changed:** Bumped all version strings and EXE filenames to `0.7.0`.
 

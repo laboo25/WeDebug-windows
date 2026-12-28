@@ -1,44 +1,41 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, CodeViewer, FilterTabs, Icon, KeyValueList, PanelHeader, SearchField } from '../components/ui';
-import type { ElementNodeEntry, ModuleContextProps, SimulatorModule } from '../core/types';
+import { buildSelectorPath, formatOpeningTag } from '../core/domSelector';
+import type { ModuleContextProps, SimulatorModule } from '../core/types';
 
-function buildSelectorPath(nodes: ElementNodeEntry[], targetIndex: number): string {
-  const target = nodes[targetIndex];
-  if (!target) return '';
-  const chain: ElementNodeEntry[] = [target];
-  let expectedDepth = target.depth - 1;
-
-  for (let i = targetIndex - 1; i >= 0 && expectedDepth >= 0; i--) {
-    if (nodes[i].depth === expectedDepth) {
-      chain.unshift(nodes[i]);
-      expectedDepth--;
-    }
-  }
-
-  return chain
-    .map((n) => {
-      if (n.id) return `${n.tag}#${n.id}`;
-      const firstCls = n.className.split('.').filter(Boolean)[0];
-      return firstCls ? `${n.tag}.${firstCls}` : n.tag;
-    })
-    .join(' > ');
-}
-
-function formatOpeningTag(node: ElementNodeEntry): string {
-  const parts: string[] = [node.tag];
-  if (node.id) parts.push(`id="${node.id}"`);
-  if (node.className) parts.push(`class="${node.className.split('.').filter(Boolean).join(' ')}"`);
-  if (node.attributes) parts.push(node.attributes);
-  const open = `<${parts.join(' ')}>`;
-  return node.textPreview ? `${open}${node.textPreview}</${node.tag}>` : open;
-}
-
-function ElementsView({ report }: ModuleContextProps) {
+function ElementsView({
+  report,
+  selectedElementIndex,
+  onSelectElement,
+  isPickMode,
+  onTogglePickMode,
+}: ModuleContextProps) {
   const [tab, setTab] = useState('tree');
   const [query, setQuery] = useState('');
   const [maxDepth, setMaxDepth] = useState<number>(8);
-  const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
+  const [localSelectedIndex, setLocalSelectedIndex] = useState<number | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const rowRefs = useRef<Map<number, HTMLButtonElement>>(new Map());
+
+  const selectedIndex =
+    selectedElementIndex !== undefined ? selectedElementIndex : localSelectedIndex;
+
+  const setSelectedIndex = (idx: number | null) => {
+    if (onSelectElement) {
+      onSelectElement(idx);
+    } else {
+      setLocalSelectedIndex(idx);
+    }
+  };
+
+  useEffect(() => {
+    if (selectedIndex === null) return;
+    if (tab !== 'tree') setTab('tree');
+    const el = rowRefs.current.get(selectedIndex);
+    if (el) {
+      el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+  }, [selectedIndex, tab]);
 
   const indexedTree = useMemo(() => {
     if (!report) return [];
@@ -109,13 +106,26 @@ function ElementsView({ report }: ModuleContextProps) {
         title="Elements"
         subtitle={`${report.domElementCount.toLocaleString()} total DOM nodes · click any node to inspect attributes & selector`}
         actions={
-          tab !== 'source' ? (
-            <SearchField
-              value={query}
-              onChange={setQuery}
-              placeholder={tab === 'tree' ? 'Filter tag, #id, .class...' : 'Filter entries...'}
-            />
-          ) : undefined
+          <div className="flex flex-wrap items-center gap-2">
+            {onTogglePickMode && (
+              <Button
+                size="sm"
+                variant={isPickMode ? 'primary' : 'secondary'}
+                onClick={onTogglePickMode}
+                title="Click-to-select element in Split/Float preview (Alt+I)"
+              >
+                <Icon name="cursor-select" size="xs" />
+                <span>{isPickMode ? 'Picking…' : 'Pick Element'}</span>
+              </Button>
+            )}
+            {tab !== 'source' && (
+              <SearchField
+                value={query}
+                onChange={setQuery}
+                placeholder={tab === 'tree' ? 'Filter tag, #id, .class...' : 'Filter entries...'}
+              />
+            )}
+          </div>
         }
       />
 
@@ -167,12 +177,19 @@ function ElementsView({ report }: ModuleContextProps) {
                 return (
                   <button
                     key={`${node.tag}-${originalIndex}`}
+                    ref={(el) => {
+                      if (el) {
+                        rowRefs.current.set(originalIndex, el);
+                      } else {
+                        rowRefs.current.delete(originalIndex);
+                      }
+                    }}
                     type="button"
                     onClick={() => setSelectedIndex(originalIndex)}
                     style={{ paddingLeft: `${12 + Math.min(node.depth, 7) * 16}px` }}
                     className={`wd-focus flex w-full flex-wrap items-baseline gap-x-2 gap-y-0.5 py-1.5 pr-3 text-left transition-colors ${
                       isSelected
-                        ? 'bg-[var(--wd-bg-surface-alt)] ring-1 ring-inset ring-[var(--wd-border-strong)]'
+                        ? 'bg-[var(--wd-status-info)]/10 ring-1 ring-inset ring-[var(--wd-status-info)]'
                         : 'hover:bg-[var(--wd-bg-surface-alt)]'
                     }`}
                   >

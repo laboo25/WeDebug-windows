@@ -1,5 +1,5 @@
 import type { FormEvent, RefObject } from 'react';
-import type { BrowserTabState } from '../../core/types';
+import type { BrowserTabState, InspectLayoutMode } from '../../core/types';
 import { AppLogo, Button, Icon } from '../ui';
 
 export interface BrowserChromeProps {
@@ -18,6 +18,14 @@ export interface BrowserChromeProps {
   isDark: boolean;
   onToggleTheme: () => void;
   onExportJson: () => void;
+  layoutMode: InspectLayoutMode;
+  onChangeLayoutMode: (mode: InspectLayoutMode) => void;
+  isPickMode: boolean;
+  onTogglePickMode: () => void;
+  isMaximized?: boolean;
+  onMinimizeWindow?: () => void;
+  onToggleMaximize?: () => void;
+  onCloseWindow?: () => void;
 }
 
 function BrowserIconButton({
@@ -63,6 +71,14 @@ export function BrowserChrome({
   isDark,
   onToggleTheme,
   onExportJson,
+  layoutMode,
+  onChangeLayoutMode,
+  isPickMode,
+  onTogglePickMode,
+  isMaximized = false,
+  onMinimizeWindow,
+  onToggleMaximize,
+  onCloseWindow,
 }: BrowserChromeProps) {
   const canGoBack = activeTab.historyIndex > 0;
   const canGoForward = activeTab.historyIndex < activeTab.history.length - 1;
@@ -70,9 +86,12 @@ export function BrowserChrome({
 
   return (
     <header className="sticky top-0 z-30 shrink-0 bg-[var(--wd-bg-chrome)]">
-      {/* Row 1: Debugger Tab Strip */}
-      <div className="flex h-[var(--wd-tabbar-height)] items-end gap-1.5 px-2 pt-1.5 sm:px-3">
-        <div className="mb-1.5 mr-1 flex shrink-0 items-center gap-2 pl-1">
+      {/* Row 1: Custom Frameless Titlebar + Debugger Tab Strip */}
+      <div className="flex h-[var(--wd-tabbar-height)] select-none items-end gap-1.5 pl-2 sm:pl-3">
+        <div
+          onDoubleClick={onToggleMaximize}
+          className="mb-1.5 mr-1 flex shrink-0 items-center gap-2 pl-1"
+        >
           <AppLogo size={20} />
           <span className="hidden whitespace-nowrap text-[12.5px] font-semibold tracking-[-0.01em] text-[var(--wd-text-primary)] sm:inline">
             WeDebug
@@ -82,7 +101,7 @@ export function BrowserChrome({
         <div
           role="tablist"
           aria-label="Open debugger tabs"
-          className="flex min-w-0 flex-1 items-end gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          className="flex min-w-0 flex-1 items-end gap-1 overflow-x-auto pt-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
           {tabs.map((tab) => {
             const isActive = tab.id === activeTab.id;
@@ -137,6 +156,44 @@ export function BrowserChrome({
             className="wd-focus mb-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[var(--wd-text-secondary)] transition-colors hover:bg-[var(--wd-bg-hover)] hover:text-[var(--wd-text-primary)]"
           >
             <Icon name="plus" size="sm" />
+          </button>
+
+          {/* Draggable / double-click-to-maximize empty titlebar region */}
+          <div
+            onDoubleClick={onToggleMaximize}
+            aria-hidden="true"
+            className="h-[32px] min-w-[24px] flex-1"
+          />
+        </div>
+
+        {/* Custom Windows Caption Controls (Minimize / Maximize-Restore / Close) */}
+        <div className="hidden h-full shrink-0 items-stretch sm:flex">
+          <button
+            type="button"
+            onClick={onMinimizeWindow}
+            aria-label="Minimize window"
+            title="Minimize"
+            className="wd-focus inline-flex w-[42px] items-center justify-center text-[var(--wd-text-secondary)] transition-colors hover:bg-[var(--wd-bg-hover)] hover:text-[var(--wd-text-primary)]"
+          >
+            <Icon name="window-minimize" size="xs" />
+          </button>
+          <button
+            type="button"
+            onClick={onToggleMaximize}
+            aria-label={isMaximized ? 'Restore window' : 'Maximize window'}
+            title={isMaximized ? 'Restore' : 'Maximize'}
+            className="wd-focus inline-flex w-[42px] items-center justify-center text-[var(--wd-text-secondary)] transition-colors hover:bg-[var(--wd-bg-hover)] hover:text-[var(--wd-text-primary)]"
+          >
+            <Icon name={isMaximized ? 'window-restore' : 'window-maximize'} size="xs" />
+          </button>
+          <button
+            type="button"
+            onClick={onCloseWindow}
+            aria-label="Close window"
+            title="Close"
+            className="wd-focus inline-flex w-[42px] items-center justify-center text-[var(--wd-text-secondary)] transition-colors hover:bg-[#c42b1c] hover:text-white"
+          >
+            <Icon name="close" size="sm" />
           </button>
         </div>
       </div>
@@ -210,6 +267,57 @@ export function BrowserChrome({
             {activeTab.isLoading ? 'Checking...' : 'Inspect'}
           </Button>
         </form>
+
+        {/* Inspect Mode (Pick Element + Standard / Split / Float) */}
+        <div className="flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            onClick={onTogglePickMode}
+            disabled={!activeTab.report}
+            aria-label="Toggle click-to-select element picker"
+            aria-pressed={isPickMode}
+            title="Pick Element (Alt+I)"
+            className={`wd-focus inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--wd-radius-sm)] border transition-colors disabled:pointer-events-none disabled:opacity-35 ${
+              isPickMode
+                ? 'border-[var(--wd-status-info)] bg-[var(--wd-status-info)]/15 text-[var(--wd-status-info)]'
+                : 'border-transparent text-[var(--wd-text-secondary)] hover:bg-[var(--wd-bg-hover)] hover:text-[var(--wd-text-primary)]'
+            }`}
+          >
+            <Icon name="cursor-select" size="sm" />
+          </button>
+
+          <div
+            role="group"
+            aria-label="Inspect layout mode"
+            className="hidden items-center rounded-[var(--wd-radius-sm)] border border-[var(--wd-border-subtle)] bg-[var(--wd-bg-surface-alt)] p-0.5 md:flex"
+          >
+            {([
+              { id: 'standard', label: 'Standard', title: 'Full DevTools view' },
+              { id: 'split', label: 'Split', title: 'Split screen preview + DevTools' },
+              { id: 'floating', label: 'Float', title: 'Floating draggable DevTools' },
+            ] as const).map((item) => {
+              const active = layoutMode === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => onChangeLayoutMode(item.id)}
+                  title={item.title}
+                  aria-pressed={active}
+                  className={`wd-focus inline-flex h-[24px] items-center gap-1 rounded-[4px] px-2 text-[11px] font-medium transition-colors ${
+                    active
+                      ? 'bg-[var(--wd-bg-surface)] text-[var(--wd-text-primary)] shadow-xs'
+                      : 'text-[var(--wd-text-secondary)] hover:text-[var(--wd-text-primary)]'
+                  }`}
+                >
+                  {item.id === 'split' && <Icon name="layout-split" size="xs" />}
+                  {item.id === 'floating' && <Icon name="window-float" size="xs" />}
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
 
         {/* Theme Toggle (always visible) + Export JSON */}
         <div className="flex shrink-0 items-center gap-0.5">

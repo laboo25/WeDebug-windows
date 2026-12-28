@@ -98,3 +98,21 @@ export struct AssetRow {
     url: string,
     detail: string,
 }
+
+export struct CdpTargetItem {
+    title: string,
+    url: string,
+    target-type: string,
+    ws-url: string,
+}
+
+export struct ElementNodeItem {
+    index: int,
+    tag: string,
+    id: string,
+    class-name: string,
+    attributes: string,
+    text-preview: string,
+    depth: int,
+    selector: string,
+}

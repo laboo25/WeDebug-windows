@@ -12,6 +12,7 @@ import { performanceModule } from '../modules/PerformanceModule';
 import { projectModule } from '../modules/ProjectModule';
 import { reactToolkitModule } from '../modules/ReactToolkitModule';
 import { reduxToolkitModule } from '../modules/ReduxToolkitModule';
+import { remoteDebugModule } from '../modules/RemoteDebugModule';
 import { serverDebugModule } from '../modules/ServerDebugModule';
 import { storageModule } from '../modules/StorageModule';
 
@@ -62,6 +63,7 @@ moduleRegistry.register(reactToolkitModule);
 moduleRegistry.register(reduxToolkitModule);
 moduleRegistry.register(lightroomToolsModule);
 moduleRegistry.register(serverDebugModule);
+moduleRegistry.register(remoteDebugModule);
 
 // Register Project modules
 moduleRegistry.register(nativeSourceModule);

@@ -20,6 +20,7 @@ export function DevToolsTabs({ activeModuleId, onSelectModule, report }: DevTool
         type="button"
         role="tab"
         aria-selected={active}
+        title={mod.description}
         onClick={() => onSelectModule(mod.id)}
         className={`wd-focus relative inline-flex h-[var(--wd-devtabs-height)] shrink-0 items-center gap-1.5 whitespace-nowrap px-3 text-[12px] transition-colors duration-150 ${
           active

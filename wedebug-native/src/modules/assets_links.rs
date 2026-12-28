@@ -7,7 +7,7 @@ impl DebugModule for AssetsLinksModule {
     fn meta(&self) -> ModuleMeta {
         ModuleMeta {
             id: "assets".into(),
-            label: "Assets & Links".into(),
+            label: "Assets".into(),
             group: "Inspector".into(),
             description: "Scripts, stylesheets, images, and hyperlinks discovered in HTML.".into(),
         }

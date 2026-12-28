@@ -6,7 +6,7 @@ impl DebugModule for ServerDebugModule {
     fn meta(&self) -> ModuleMeta {
         ModuleMeta {
             id: "server-debug".into(),
-            label: "Server & Runtime".into(),
+            label: "Server".into(),
             group: "Inspector".into(),
             description: "Origin server headers, runtime hints, CORS, caching, and cookie flags.".into(),
         }

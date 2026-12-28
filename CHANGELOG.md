@@ -5,6 +5,22 @@ Every project update must add or update its corresponding entry in this file and
 
 ---
 
+## `0.10.1-beta` — Native Titlebar Controls, Smooth Drag/Resize & Toolbar Polish
+**Type:** Bug Fix & UI Polish  
+**Release Files:** `WeDebug-v0.10.1-setup-x64.exe` · `WeDebug-v0.10.1-portable-x64.exe`
+
+### Fixed
+- **Window Control Buttons Pinned Far-Right (`wedebug-native/ui/main.slint`)**: Removed `alignment: start` from the titlebar `HorizontalLayout` and fixed `horizontal-stretch` distribution so the draggable empty titlebar fills all remaining width and **`Minimize`, `Maximize/Restore`, and `Close` sit flush on the far right edge** at every window width.
+- **Smooth Native Window Dragging (`wedebug-native/Cargo.toml`, `src/main.rs`)**: Replaced jittery manual `set_position` delta math with native OS **`drag_window()`** via Slint `unstable-winit-030` (`WinitWindowAccessor`) for silky-smooth multi-monitor DPI dragging and Windows Aero Snap.
+- **8-Direction Frameless Window Resizing**: Added invisible edge and corner resize grips (`n`, `s`, `e`, `w`, `ne`, `nw`, `se`, `sw` with directional `MouseCursor` icons, active when restored) backed by native **`drag_resize_window(ResizeDirection)`**.
+- **URL Omnibox Squishing & Toolbar Clutter**: Fixed `HorizontalLayout` stretch alignment on Row 2 so the URL bar spans cleanly across the toolbar with just `Back/Forward/Reload`, wide URL bar, **`Inspect`**, `Theme`, and `Export`. Moved **`Pick`, `Split`, and `Float`** to a compact right-aligned group on the DevTools tab strip and moved the **`9222` + `Attach CDP`** control into the **`Console`** header (alongside **`Remote`**).
+- **Icon Vertical Alignment & Disabled Button Contrast (`reusable.slint`)**: Centered `RemixIcon` vertically inside `ActionButton` and `DiagnosticRow`, improved disabled `Inspect` button border/text legibility on dark mode, and shortened verbose tab labels (`Assets`, `React`, `Redux`, `Lightroom`, `Server`).
+
+### Changed
+- Synced version **`0.10.1-beta`** across `package.json`, `index.html`, `server.ts`, `src/core/version.ts`, `wedebug-native/Cargo.toml`, `wedebug-native/ui/main.slint`, `wedebug-native/installer/wedebug.iss`, `wedebug-native/README.md`, `src/modules/ProjectModule.tsx`, and `beta-version.md`.
+
+---
+
 ## `0.10.0-beta` — Inspect Mode (Split Screen, Floating Mode & Click-to-Select Elements)
 **Type:** New Feature  
 **Release Files:** `WeDebug-v0.10.0-setup-x64.exe` · `WeDebug-v0.10.0-portable-x64.exe`

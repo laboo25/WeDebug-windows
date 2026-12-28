@@ -6,6 +6,7 @@ mod modules;
 mod registry;
 
 use std::sync::{Arc, Mutex};
+use slint::winit_030::{winit::window::ResizeDirection, WinitWindowAccessor};
 use slint::{ComponentHandle, Model, ModelRc, VecModel, Weak};
 
 use app::inspector::run_inspection;
@@ -449,19 +450,38 @@ async fn main() -> Result<(), slint::PlatformError> {
         });
     });
 
-    // Custom frameless titlebar controls (pure Slint Window API)
+    // Custom frameless titlebar controls (native OS drag/resize via winit + Slint Window API)
     let win_drag = window.as_weak();
-    window.on_drag_window(move |dx_logical, dy_logical| {
+    window.on_start_drag_window(move || {
         if let Some(ui) = win_drag.upgrade() {
+            if !ui.window().is_maximized() {
+                ui.window().with_winit_window(|winit_win| {
+                    let _ = winit_win.drag_window();
+                });
+            }
+        }
+    });
+
+    let win_resize = window.as_weak();
+    window.on_start_resize_window(move |dir| {
+        if let Some(ui) = win_resize.upgrade() {
             if ui.window().is_maximized() {
                 return;
             }
-            let pos = ui.window().position();
-            let scale = ui.window().scale_factor();
-            let dx = (dx_logical * scale).round() as i32;
-            let dy = (dy_logical * scale).round() as i32;
-            ui.window()
-                .set_position(slint::PhysicalPosition::new(pos.x + dx, pos.y + dy));
+            let direction = match dir.as_str() {
+                "n" => ResizeDirection::North,
+                "s" => ResizeDirection::South,
+                "e" => ResizeDirection::East,
+                "w" => ResizeDirection::West,
+                "ne" => ResizeDirection::NorthEast,
+                "nw" => ResizeDirection::NorthWest,
+                "se" => ResizeDirection::SouthEast,
+                "sw" => ResizeDirection::SouthWest,
+                _ => return,
+            };
+            ui.window().with_winit_window(|winit_win| {
+                let _ = winit_win.drag_resize_window(direction);
+            });
         }
     });
 

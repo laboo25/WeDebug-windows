@@ -7,7 +7,7 @@ impl DebugModule for LightroomToolsModule {
     fn meta(&self) -> ModuleMeta {
         ModuleMeta {
             id: "lightroom-tools".into(),
-            label: "Lightroom Tools".into(),
+            label: "Lightroom".into(),
             group: "Inspector".into(),
             description: "Media audit, image loading attributes, viewport readiness, and theme tokens.".into(),
         }

@@ -35,10 +35,10 @@ export {
 }
 
 export component MainWindow inherits Window {
-    title: "WeDebug — Website Debugger (v0.10.0-beta)";
+    title: "WeDebug — Website Debugger (v0.10.1-beta)";
     icon: @image-url("../assets/app-icon.svg");
     no-frame: true;
-    min-width: 420px;
+    min-width: 480px;
     min-height: 540px;
     preferred-width: 1280px;
     preferred-height: 800px;
@@ -47,7 +47,7 @@ export component MainWindow inherits Window {
     property <bool> is-compact: root.width < Theme.bp-compact;
 
     // Version & active debugger tab state bridged from Rust
-    in property <string> app-version: "0.10.0-beta";
+    in property <string> app-version: "0.10.1-beta";
     in-out property <bool> is-maximized: false;
     in property <[BrowserTabItem]> browser-tabs: [];
     in property <[string]> recent-urls: [];
@@ -131,7 +131,8 @@ export component MainWindow inherits Window {
     callback go-back();
     callback go-forward();
     callback reload-tab();
-    callback drag-window(float, float);
+    callback start-drag-window();
+    callback start-resize-window(string);
     callback minimize-window();
     callback toggle-maximize();
     callback close-window();
@@ -157,17 +158,17 @@ export component MainWindow inherits Window {
                     padding-top: 0px;
                     padding-bottom: 0px;
                     spacing: 4px;
-                    alignment: start;
 
-                    // Draggable App Brand Area
+                    // Draggable App Brand Area (native smooth Windows drag)
                     Rectangle {
                         height: Theme.tabbar-height;
+                        horizontal-stretch: 0;
                         background: transparent;
 
                         TouchArea {
-                            moved => {
-                                if (self.pressed) {
-                                    root.drag-window((self.mouse-x - self.pressed-x) / 1px, (self.mouse-y - self.pressed-y) / 1px);
+                            pointer-event(event) => {
+                                if (event.button == PointerEventButton.left && event.kind == PointerEventKind.down) {
+                                    root.start-drag-window();
                                 }
                             }
                             double-clicked => { root.toggle-maximize(); }
@@ -175,8 +176,8 @@ export component MainWindow inherits Window {
 
                         HorizontalLayout {
                             spacing: 6px;
-                            padding-left: 4px;
-                            padding-right: 6px;
+                            padding-left: 6px;
+                            padding-right: 8px;
                             alignment: start;
 
                             VerticalLayout {
@@ -199,12 +200,12 @@ export component MainWindow inherits Window {
                         }
                     }
 
-                    // Dynamic debugger tabs
+                    // Dynamic debugger tabs (capped cleanly so empty drag area fills remaining width)
                     for tab in root.browser-tabs: VerticalLayout {
                         alignment: end;
-                        min-width: 112px;
-                        max-width: 220px;
-                        horizontal-stretch: 1;
+                        min-width: 108px;
+                        max-width: 200px;
+                        horizontal-stretch: 0;
                         BrowserTab {
                             tab-id: tab.id;
                             title: tab.title;
@@ -219,6 +220,7 @@ export component MainWindow inherits Window {
                     // New tab (+) button
                     VerticalLayout {
                         alignment: center;
+                        horizontal-stretch: 0;
                         BrowserIconButton {
                             icon-commands: RemixIcons.plus;
                             icon-size: 16px;
@@ -227,24 +229,26 @@ export component MainWindow inherits Window {
                         }
                     }
 
-                    // Draggable empty titlebar space (double-click to maximize/restore)
+                    // Expanding draggable empty titlebar region (pins caption controls to FAR RIGHT)
                     Rectangle {
                         horizontal-stretch: 1;
+                        min-width: 24px;
                         height: Theme.tabbar-height;
                         background: transparent;
 
                         TouchArea {
-                            moved => {
-                                if (self.pressed) {
-                                    root.drag-window((self.mouse-x - self.pressed-x) / 1px, (self.mouse-y - self.pressed-y) / 1px);
+                            pointer-event(event) => {
+                                if (event.button == PointerEventButton.left && event.kind == PointerEventKind.down) {
+                                    root.start-drag-window();
                                 }
                             }
                             double-clicked => { root.toggle-maximize(); }
                         }
                     }
 
-                    // Custom Windows Caption Controls (Minimize / Maximize-Restore / Close)
+                    // Custom Windows Caption Controls (pinned flush to the far right edge)
                     HorizontalLayout {
+                        horizontal-stretch: 0;
                         spacing: 0px;
                         alignment: end;
 
@@ -281,10 +285,10 @@ export component MainWindow inherits Window {
                     padding-left: Theme.space-sm;
                     padding-right: Theme.space-sm;
                     spacing: is-compact ? Theme.space-xs : Theme.space-sm;
-                    alignment: stretch;
 
                     // Back / Forward / Reload
                     HorizontalLayout {
+                        horizontal-stretch: 0;
                         spacing: 2px;
                         alignment: center;
 
@@ -314,16 +318,16 @@ export component MainWindow inherits Window {
 
                         Rectangle {
                             height: 32px;
+                            min-width: 180px;
                             border-radius: Theme.radius-omnibox;
                             background: Theme.bg-omnibox;
                             border-width: 1px;
-                            border-color: omnibox-input.has-focus ? Theme.border-strong : transparent;
+                            border-color: omnibox-input.has-focus ? Theme.border-strong : Theme.border-subtle;
 
                             HorizontalLayout {
                                 padding-left: 12px;
                                 padding-right: 6px;
                                 spacing: 8px;
-                                alignment: stretch;
 
                                 VerticalLayout {
                                     alignment: center;
@@ -383,90 +387,23 @@ export component MainWindow inherits Window {
                         }
                     }
 
-                    // Explicit Inspect & Lightweight CDP Attach controls on medium/desktop widths
+                    // Clean primary Inspect action beside wide URL bar
                     if !is-compact: VerticalLayout {
+                        horizontal-stretch: 0;
                         alignment: center;
-                        HorizontalLayout {
-                            spacing: 6px;
-                            alignment: center;
-
-                            ActionButton {
-                                label: root.is-loading ? "Checking..." : "Inspect";
-                                height: 30px;
-                                min-width: 72px;
-                                primary: true;
-                                enabled: !root.is-loading && root.target-url != "";
-                                clicked => { root.inspect-url(root.target-url); }
-                            }
-
-                            Rectangle {
-                                width: 54px;
-                                height: 30px;
-                                border-radius: Theme.radius-sm;
-                                background: Theme.bg-omnibox;
-                                border-width: 1px;
-                                border-color: cdp-port-input.has-focus ? Theme.border-strong : Theme.border-subtle;
-                                clip: true;
-
-                                cdp-port-input := TextInput {
-                                    text <=> root.cdp-port;
-                                    font-family: Theme.font-mono;
-                                    font-size: Theme.font-xs;
-                                    color: Theme.text-primary;
-                                    horizontal-alignment: center;
-                                    vertical-alignment: center;
-                                    single-line: true;
-                                    width: parent.width;
-                                    height: parent.height;
-                                }
-                            }
-
-                            ActionButton {
-                                label: root.is-cdp-busy ? "Attaching..." : "Attach CDP";
-                                height: 30px;
-                                min-width: 84px;
-                                enabled: !root.is-cdp-busy;
-                                clicked => { root.attach-cdp(); }
-                            }
-
-                            ActionButton {
-                                label: root.is-pick-mode ? "Picking" : "Pick";
-                                icon-commands: RemixIcons.cursor-select;
-                                height: 30px;
-                                min-width: 68px;
-                                primary: root.is-pick-mode;
-                                enabled: root.has-report;
-                                clicked => { root.toggle-pick-mode(); }
-                            }
-
-                            ActionButton {
-                                label: "Split";
-                                icon-commands: RemixIcons.split;
-                                height: 30px;
-                                min-width: 68px;
-                                primary: root.inspect-layout == "split";
-                                enabled: root.has-report;
-                                clicked => {
-                                    root.set-inspect-layout(root.inspect-layout == "split" ? "standard" : "split");
-                                }
-                            }
-
-                            ActionButton {
-                                label: "Float";
-                                icon-commands: RemixIcons.float-win;
-                                height: 30px;
-                                min-width: 68px;
-                                primary: root.inspect-layout == "floating";
-                                enabled: root.has-report;
-                                clicked => {
-                                    root.set-inspect-layout(root.inspect-layout == "floating" ? "standard" : "floating");
-                                }
-                            }
+                        ActionButton {
+                            label: root.is-loading ? "Checking..." : "Inspect";
+                            height: 32px;
+                            min-width: 78px;
+                            primary: true;
+                            enabled: !root.is-loading && root.target-url != "";
+                            clicked => { root.inspect-url(root.target-url); }
                         }
                     }
 
                     // Theme Toggle (always visible) + Export JSON
                     HorizontalLayout {
+                        horizontal-stretch: 0;
                         spacing: 2px;
                         alignment: center;
 
@@ -491,29 +428,91 @@ export component MainWindow inherits Window {
             }
         }
 
-        // 3. Horizontal DevTools Module Tab Bar
+        // 3. Horizontal DevTools Module Tab Bar + Right-Aligned Inspect Mode Controls
         Rectangle {
             height: Theme.devtabs-height + 1px;
             background: Theme.bg-surface-alt;
 
             VerticalLayout {
-                ScrollView {
+                HorizontalLayout {
                     vertical-stretch: 1;
-                    horizontal-scrollbar-policy: as-needed;
-                    vertical-scrollbar-policy: always-off;
+                    spacing: 0px;
 
-                    HorizontalLayout {
-                        padding-left: Theme.space-xs;
-                        padding-right: Theme.space-xs;
-                        alignment: start;
+                    ScrollView {
+                        horizontal-stretch: 1;
+                        horizontal-scrollbar-policy: as-needed;
+                        vertical-scrollbar-policy: always-off;
 
-                        for item in root.nav-modules: DevToolTab {
-                            label: item.label;
-                            count: item.count;
-                            active: root.active-module == item.id;
-                            clicked => {
-                                root.active-module = item.id;
-                                root.select-module(item.id);
+                        HorizontalLayout {
+                            padding-left: Theme.space-xs;
+                            padding-right: Theme.space-xs;
+                            alignment: start;
+
+                            for item in root.nav-modules: DevToolTab {
+                                label: item.label;
+                                count: item.count;
+                                active: root.active-module == item.id;
+                                clicked => {
+                                    root.active-module = item.id;
+                                    root.select-module(item.id);
+                                }
+                            }
+                        }
+                    }
+
+                    if !is-compact: HorizontalLayout {
+                        horizontal-stretch: 0;
+                        padding-left: 8px;
+                        padding-right: 10px;
+                        spacing: 4px;
+                        alignment: center;
+
+                        Rectangle {
+                            width: 1px;
+                            height: 20px;
+                            background: Theme.border-subtle;
+                        }
+
+                        VerticalLayout {
+                            alignment: center;
+                            ActionButton {
+                                label: root.is-pick-mode ? "Picking" : "Pick";
+                                icon-commands: RemixIcons.cursor-select;
+                                height: 26px;
+                                min-width: 64px;
+                                primary: root.is-pick-mode;
+                                enabled: root.has-report;
+                                clicked => { root.toggle-pick-mode(); }
+                            }
+                        }
+
+                        VerticalLayout {
+                            alignment: center;
+                            ActionButton {
+                                label: "Split";
+                                icon-commands: RemixIcons.split;
+                                height: 26px;
+                                min-width: 62px;
+                                primary: root.inspect-layout == "split";
+                                enabled: root.has-report;
+                                clicked => {
+                                    root.set-inspect-layout(root.inspect-layout == "split" ? "standard" : "split");
+                                }
+                            }
+                        }
+
+                        VerticalLayout {
+                            alignment: center;
+                            ActionButton {
+                                label: "Float";
+                                icon-commands: RemixIcons.float-win;
+                                height: 26px;
+                                min-width: 62px;
+                                primary: root.inspect-layout == "floating";
+                                enabled: root.has-report;
+                                clicked => {
+                                    root.set-inspect-layout(root.inspect-layout == "floating" ? "standard" : "floating");
+                                }
                             }
                         }
                     }
@@ -621,13 +620,13 @@ export component MainWindow inherits Window {
                     // One-click starter URLs + Remote Mobile Debug shortcut
                     HorizontalLayout {
                         alignment: center;
-                        spacing: Theme.space-xs;
+                        spacing: Theme.space-sm;
 
                         ActionButton {
                             label: "Remote Mobile";
-                            height: 30px;
-                            min-width: 112px;
-                            primary: true;
+                            icon-commands: RemixIcons.globe;
+                            height: 32px;
+                            min-width: 128px;
                             clicked => {
                                 root.active-module = "remote";
                                 root.select-module("remote");
@@ -635,14 +634,14 @@ export component MainWindow inherits Window {
                         }
                         ActionButton {
                             label: "example.com";
-                            height: 30px;
-                            min-width: 96px;
+                            height: 32px;
+                            min-width: 108px;
                             clicked => { root.inspect-url("https://example.com"); }
                         }
                         ActionButton {
                             label: "rust-lang.org";
-                            height: 30px;
-                            min-width: 102px;
+                            height: 32px;
+                            min-width: 112px;
                             clicked => { root.inspect-url("https://rust-lang.org"); }
                         }
                     }
@@ -999,6 +998,37 @@ export component MainWindow inherits Window {
                                         HorizontalLayout {
                                             spacing: 6px;
                                             alignment: end;
+
+                                            Rectangle {
+                                                width: 58px;
+                                                height: 28px;
+                                                border-radius: Theme.radius-sm;
+                                                background: Theme.bg-omnibox;
+                                                border-width: 1px;
+                                                border-color: con-cdp-port.has-focus ? Theme.border-strong : Theme.border-subtle;
+                                                clip: true;
+
+                                                con-cdp-port := TextInput {
+                                                    text <=> root.cdp-port;
+                                                    font-family: Theme.font-mono;
+                                                    font-size: Theme.font-xs;
+                                                    color: Theme.text-primary;
+                                                    horizontal-alignment: center;
+                                                    vertical-alignment: center;
+                                                    single-line: true;
+                                                    width: parent.width;
+                                                    height: parent.height;
+                                                }
+                                            }
+
+                                            ActionButton {
+                                                label: root.is-cdp-busy ? "Attaching..." : "Attach CDP";
+                                                height: 28px;
+                                                min-width: 88px;
+                                                enabled: !root.is-cdp-busy;
+                                                clicked => { root.attach-cdp(); }
+                                            }
+
                                             if root.cdp-status != "": ActionButton {
                                                 label: "Detach";
                                                 height: 28px;
@@ -1596,6 +1626,104 @@ export component MainWindow inherits Window {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    // 8-Direction Invisible Native Window Resize Grips (active when not maximized)
+    if !root.is-maximized: TouchArea {
+        x: 8px;
+        y: 0px;
+        width: root.width - 16px;
+        height: 5px;
+        mouse-cursor: MouseCursor.ns-resize;
+        pointer-event(event) => {
+            if (event.button == PointerEventButton.left && event.kind == PointerEventKind.down) {
+                root.start-resize-window("n");
+            }
+        }
+    }
+    if !root.is-maximized: TouchArea {
+        x: 8px;
+        y: root.height - 5px;
+        width: root.width - 16px;
+        height: 5px;
+        mouse-cursor: MouseCursor.ns-resize;
+        pointer-event(event) => {
+            if (event.button == PointerEventButton.left && event.kind == PointerEventKind.down) {
+                root.start-resize-window("s");
+            }
+        }
+    }
+    if !root.is-maximized: TouchArea {
+        x: 0px;
+        y: 8px;
+        width: 5px;
+        height: root.height - 16px;
+        mouse-cursor: MouseCursor.ew-resize;
+        pointer-event(event) => {
+            if (event.button == PointerEventButton.left && event.kind == PointerEventKind.down) {
+                root.start-resize-window("w");
+            }
+        }
+    }
+    if !root.is-maximized: TouchArea {
+        x: root.width - 5px;
+        y: 8px;
+        width: 5px;
+        height: root.height - 16px;
+        mouse-cursor: MouseCursor.ew-resize;
+        pointer-event(event) => {
+            if (event.button == PointerEventButton.left && event.kind == PointerEventKind.down) {
+                root.start-resize-window("e");
+            }
+        }
+    }
+    if !root.is-maximized: TouchArea {
+        x: 0px;
+        y: 0px;
+        width: 8px;
+        height: 8px;
+        mouse-cursor: MouseCursor.nwse-resize;
+        pointer-event(event) => {
+            if (event.button == PointerEventButton.left && event.kind == PointerEventKind.down) {
+                root.start-resize-window("nw");
+            }
+        }
+    }
+    if !root.is-maximized: TouchArea {
+        x: root.width - 8px;
+        y: 0px;
+        width: 8px;
+        height: 8px;
+        mouse-cursor: MouseCursor.nesw-resize;
+        pointer-event(event) => {
+            if (event.button == PointerEventButton.left && event.kind == PointerEventKind.down) {
+                root.start-resize-window("ne");
+            }
+        }
+    }
+    if !root.is-maximized: TouchArea {
+        x: 0px;
+        y: root.height - 8px;
+        width: 8px;
+        height: 8px;
+        mouse-cursor: MouseCursor.nesw-resize;
+        pointer-event(event) => {
+            if (event.button == PointerEventButton.left && event.kind == PointerEventKind.down) {
+                root.start-resize-window("sw");
+            }
+        }
+    }
+    if !root.is-maximized: TouchArea {
+        x: root.width - 8px;
+        y: root.height - 8px;
+        width: 8px;
+        height: 8px;
+        mouse-cursor: MouseCursor.nwse-resize;
+        pointer-event(event) => {
+            if (event.button == PointerEventButton.left && event.kind == PointerEventKind.down) {
+                root.start-resize-window("se");
             }
         }
     }

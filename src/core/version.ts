@@ -5,14 +5,14 @@
  */
 export const APP_INFO = {
   name: 'WeDebug',
-  version: '0.10.0',
+  version: '0.10.1',
   channel: 'beta',
-  fullVersion: '0.10.0-beta',
+  fullVersion: '0.10.1-beta',
   license: 'MIT',
   mainStack: 'Rust + Slint',
   mainFolder: 'wedebug-native/',
-  windowsSetupExe: 'WeDebug-v0.10.0-setup-x64.exe',
-  windowsPortableExe: 'WeDebug-v0.10.0-portable-x64.exe',
+  windowsSetupExe: 'WeDebug-v0.10.1-setup-x64.exe',
+  windowsPortableExe: 'WeDebug-v0.10.1-portable-x64.exe',
   roadmapFile: 'beta-version.md',
   nextRoadmapFile: 'release-v1.md',
 } as const;

@@ -1,13 +1,13 @@
 # WeDebug — Beta Version Roadmap (`beta-version.md`)
 
-**Current Version:** `0.10.0-beta`  
-**Previous Version:** `0.9.0-beta`  
+**Current Version:** `0.10.1-beta`  
+**Previous Version:** `0.10.0-beta`  
 **Version Structure:** `major update.add new feature.fix bugs`  
 **GitHub Tag Policy:** Always unique (`v<version>`, automatically appending `-b<run_number>` if that tag already exists remotely)  
 **Main Project:** `wedebug-native/` (Rust + Slint, MIT License)  
 **Release Files (GitHub Release — no workflow artifact upload):**  
-- Setup Installer: `WeDebug-v0.10.0-setup-x64.exe`  
-- Portable Executable: `WeDebug-v0.10.0-portable-x64.exe`
+- Setup Installer: `WeDebug-v0.10.1-setup-x64.exe`  
+- Portable Executable: `WeDebug-v0.10.1-portable-x64.exe`
 
 ## Beta Phases Status
 
@@ -25,12 +25,17 @@
 | Phase 10 | Custom Frameless Titlebar | Complete | Replaced OS titlebar with custom frameless titlebar (`no-frame: true`), drag-to-move, double-click maximize, and flush Windows-style Minimize/Maximize-Restore/Close controls (`0.8.0-beta`). |
 | Phase 11 | Remote Mobile Debugging & UI Polish | Complete | Added dedicated `Remote` tab for Android WebView apps, Android Chrome, iOS Safari/WKWebView proxy, and desktop browsers using free `adb`/CDP; native target picker, USB ADB check, start-screen shortcut, and tab tooltips (`0.9.0-beta`). |
 | Phase 12 | Inspect Mode (Split, Float & Element Picker) | Complete | Added `Standard`/`Split`/`Float` modes, draggable/resizable Floating DevTools, interactive zero-JS click-to-select DOM canvas + sandboxed HTML preview (`Alt+I`), bi-directional `Elements` Node Inspector sync, and native CDP `Overlay.setInspectMode` picker (`0.10.0-beta`). |
+| Phase 13 | Native Titlebar, Resize & UI Polish | Complete | Pinned caption controls far-right, switched to smooth native `winit` `drag_window()` & 8-edge `drag_resize_window()`, expanded URL omnibox, moved `Pick`/`Split`/`Float` to DevTools strip & `Attach CDP` to `Console`, centered button icons, improved disabled contrast, and shortened tab labels (`0.10.1-beta`). |
 
 ## Version-by-Version Change Log
 
 > Full detailed changelog lives in [`CHANGELOG.md`](./CHANGELOG.md). Every future version update must update both `beta-version.md` and `CHANGELOG.md`.
 
-### `0.10.0-beta` (Current — New Feature)
+### `0.10.1-beta` (Current — Bug Fix & UI Polish)
+- **Fixed:** Pinned `Minimize`/`Maximize`/`Close` caption buttons flush to the far right of the native titlebar, enabled silky-smooth native OS `drag_window()` and 8-direction `drag_resize_window()` via Slint `unstable-winit-030`, expanded the crushed URL omnibox across the full toolbar, moved `Pick`/`Split`/`Float` into a compact right-aligned group on the DevTools tab strip, moved `9222`/`Attach CDP` into the `Console` header, centered button/diagnostic icons vertically, improved disabled `Inspect` button contrast, polished Start Screen buttons, and shortened verbose tab labels (`Assets`, `React`, `Redux`, `Lightroom`, `Server`).
+- **Changed:** Bumped all version strings and EXE filenames to `0.10.1`.
+
+### `0.10.0-beta` (New Feature)
 - **Added:** `Standard`, `Split Screen`, and `Floating Mode` inspect layouts in both `wedebug-native/` and the simulator, with resizable split divider, draggable/collapsible (and corner-resizable in simulator) Floating DevTools window, interactive zero-JS click-to-select DOM preview (`Alt+I`, Desktop/Tablet/Mobile viewports, plus `sandbox=""` HTML preview), bi-directional `Elements` Node Inspector sync, shared `src/core/domSelector.ts` utility, and real native **`Pick (CDP)`** via `Overlay.setInspectMode` + `DOM.describeNode`.
 - **Changed:** Bumped all version strings and EXE filenames to `0.10.0`.
 

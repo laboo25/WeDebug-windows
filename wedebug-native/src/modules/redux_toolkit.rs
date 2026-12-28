@@ -6,7 +6,7 @@ impl DebugModule for ReduxToolkitModule {
     fn meta(&self) -> ModuleMeta {
         ModuleMeta {
             id: "redux-toolkit".into(),
-            label: "Redux Toolkit".into(),
+            label: "Redux".into(),
             group: "Inspector".into(),
             description: "Preloaded state containers, Redux/Zustand/Pinia fingerprints, and slice sizes.".into(),
         }

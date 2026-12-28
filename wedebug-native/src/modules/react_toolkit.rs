@@ -7,7 +7,7 @@ impl DebugModule for ReactToolkitModule {
     fn meta(&self) -> ModuleMeta {
         ModuleMeta {
             id: "react-toolkit".into(),
-            label: "React Toolkit".into(),
+            label: "React".into(),
             group: "Inspector".into(),
             description: "Framework detection, hydration roots, bundle scripts, and SSR signals.".into(),
         }

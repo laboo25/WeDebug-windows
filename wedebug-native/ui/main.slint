@@ -35,7 +35,7 @@ export {
 }
 
 export component MainWindow inherits Window {
-    title: "WeDebug — Website Debugger (v0.11.2-beta)";
+    title: "WeDebug — Website Debugger (v0.11.3-beta)";
     icon: @image-url("../assets/app-icon.svg");
     no-frame: true;
     min-width: 480px;
@@ -47,7 +47,7 @@ export component MainWindow inherits Window {
     property <bool> is-compact: root.width < Theme.bp-compact;
 
     // Version & active debugger tab state bridged from Rust
-    in property <string> app-version: "0.11.2-beta";
+    in property <string> app-version: "0.11.3-beta";
     in-out property <bool> is-maximized: false;
     in property <[BrowserTabItem]> browser-tabs: [];
     in property <[string]> recent-urls: [];
@@ -574,6 +574,7 @@ export component MainWindow inherits Window {
         // 4. Main Debugger Content Viewport
         Rectangle {
             vertical-stretch: 1;
+            clip: true;
             background: Theme.bg-canvas;
 
             VerticalLayout {
@@ -1469,84 +1470,87 @@ export component MainWindow inherits Window {
                     }
                 }
             }
+        }
 
-            // Minimal 24px Professional Status Bar
+        // Minimal 24px Professional Status Bar (docked flush at the bottom of outer VerticalLayout)
+        Rectangle {
+            vertical-stretch: 0;
+            height: Theme.statusbar-height;
+            background: Theme.bg-chrome;
+
             Rectangle {
-                height: Theme.statusbar-height;
-                background: Theme.bg-chrome;
+                x: 0px;
+                y: 0px;
+                width: 100%;
+                height: 1px;
+                background: Theme.border-subtle;
+            }
 
-                Rectangle {
-                    y: 0px;
-                    height: 1px;
-                    background: Theme.border-subtle;
-                }
+            HorizontalLayout {
+                padding-left: Theme.space-md;
+                padding-right: Theme.space-md;
+                spacing: 10px;
+                alignment: space-between;
 
                 HorizontalLayout {
-                    padding-left: Theme.space-md;
-                    padding-right: Theme.space-md;
-                    spacing: 10px;
-                    alignment: space-between;
+                    spacing: 8px;
+                    alignment: start;
+                    horizontal-stretch: 1;
+                    min-width: 0px;
 
                     HorizontalLayout {
-                        spacing: 8px;
+                        spacing: 5px;
                         alignment: start;
-                        horizontal-stretch: 1;
-                        min-width: 0px;
 
-                        HorizontalLayout {
-                            spacing: 5px;
-                            alignment: start;
-
-                            VerticalLayout {
-                                alignment: center;
-                                Rectangle {
-                                    width: 6px;
-                                    height: 6px;
-                                    border-radius: 3px;
-                                    background: root.cdp-status != "" ? Theme.status-ok : (root.has-report ? Theme.status-info : Theme.text-muted);
-                                }
-                            }
-
-                            Text {
-                                text: root.cdp-status != "" ? "Live CDP" : (root.has-report ? "Static HTTP" : "Ready");
-                                font-family: Theme.font-sans;
-                                font-size: Theme.font-xs;
-                                font-weight: 500;
-                                color: Theme.text-secondary;
-                                vertical-alignment: center;
+                        VerticalLayout {
+                            alignment: center;
+                            Rectangle {
+                                width: 6px;
+                                height: 6px;
+                                border-radius: 3px;
+                                background: root.cdp-status != "" ? Theme.status-ok : (root.has-report ? Theme.status-info : Theme.text-muted);
                             }
                         }
 
-                        if root.has-report && root.final-url != "": Text {
-                            text: root.final-url;
-                            font-family: Theme.font-mono;
+                        Text {
+                            text: root.cdp-status != "" ? "Live CDP" : (root.has-report ? "Static HTTP" : "Ready");
+                            font-family: Theme.font-sans;
                             font-size: Theme.font-xs;
-                            color: Theme.text-muted;
-                            overflow: elide;
-                            horizontal-stretch: 1;
+                            font-weight: 500;
+                            color: Theme.text-secondary;
                             vertical-alignment: center;
                         }
                     }
 
-                    HorizontalLayout {
-                        spacing: 10px;
-                        alignment: end;
+                    if root.has-report && root.final-url != "": Text {
+                        text: root.final-url;
+                        font-family: Theme.font-mono;
+                        font-size: Theme.font-xs;
+                        color: Theme.text-muted;
+                        overflow: elide;
+                        horizontal-stretch: 1;
+                        vertical-alignment: center;
+                    }
+                }
 
-                        if root.has-report && !root.is-compact: Text {
-                            text: root.metric-status + "  ·  " + root.metric-ttfb + "  ·  " + root.metric-elements + " nodes";
-                            font-family: Theme.font-mono;
-                            font-size: Theme.font-xs;
-                            color: Theme.text-muted;
-                            vertical-alignment: center;
-                        }
+                HorizontalLayout {
+                    spacing: 10px;
+                    alignment: end;
 
-                        Text {
-                            text: "v" + root.app-version;
-                            font-family: Theme.font-mono;
-                            font-size: Theme.font-xs;
-                            color: Theme.text-secondary;
-                            vertical-alignment: center;
-                        }
+                    if root.has-report && !root.is-compact: Text {
+                        text: root.metric-status + "  ·  " + root.metric-ttfb + "  ·  " + root.metric-elements + " nodes";
+                        font-family: Theme.font-mono;
+                        font-size: Theme.font-xs;
+                        color: Theme.text-muted;
+                        vertical-alignment: center;
+                    }
+
+                    Text {
+                        text: "v" + root.app-version;
+                        font-family: Theme.font-mono;
+                        font-size: Theme.font-xs;
+                        color: Theme.text-secondary;
+                        vertical-alignment: center;
                     }
                 }
             }
@@ -1919,8 +1923,8 @@ export component MainWindow inherits Window {
     if !root.is-maximized: TouchArea {
         x: 8px;
         y: 0px;
-        width: root.width - 16px;
-        height: 5px;
+        width: max(0px, root.width - 146px);
+        height: 4px;
         mouse-cursor: MouseCursor.ns-resize;
         pointer-event(event) => {
             if (event.button == PointerEventButton.left && event.kind == PointerEventKind.down) {
@@ -1977,10 +1981,10 @@ export component MainWindow inherits Window {
         }
     }
     if !root.is-maximized: TouchArea {
-        x: root.width - 8px;
+        x: root.width - 4px;
         y: 0px;
-        width: 8px;
-        height: 8px;
+        width: 4px;
+        height: 4px;
         mouse-cursor: MouseCursor.nesw-resize;
         pointer-event(event) => {
             if (event.button == PointerEventButton.left && event.kind == PointerEventKind.down) {

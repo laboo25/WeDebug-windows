@@ -5,6 +5,22 @@ Every project update must add or update its corresponding entry in this file and
 
 ---
 
+## `0.11.3-beta` — Fix Misplaced Status Bar, Stuck Input & Win32 Caption Controls
+**Type:** Critical Bug Fix  
+**Release Files:** `WeDebug-v0.11.3-setup-x64.exe` · `WeDebug-v0.11.3-portable-x64.exe`
+
+### Fixed
+- **Status Bar Cutting Across Middle of Window (`wedebug-native/ui/main.slint`)**: The `24px` bottom status bar (`Ready ... v0.11.x-beta`) was accidentally nested inside the main content viewport `Rectangle` instead of the outer `VerticalLayout`, causing Slint to vertically center it directly over the WeDebug start screen logo/text. Moved the closing brace above the status bar, set `vertical-stretch: 0;`, and added `clip: true;` on the content viewport `Rectangle` so it docks flush at the bottom edge with zero overflow.
+- **Unresponsive Tabs, Buttons & Controls After Clicking/Dragging (`wedebug-native/src/main.rs`)**: Calling synchronous `SendMessageW(hwnd, WM_NCLBUTTONDOWN, ...)` directly inside Slint's `pointer-event` handler caused Windows' modal move/resize loop to swallow `WM_LBUTTONUP`, leaving Slint's internal pointer state stuck and freezing clicks on tabs, buttons, and inputs. Deferred `start_nc_action` via `slint::invoke_from_event_loop`, guarded it with `GetAsyncKeyState(VK_LBUTTON)`, passed real `GetCursorPos` coordinates as `lparam`, and immediately dispatched `WindowEvent::PointerReleased` + `WindowEvent::PointerExited` after the loop returns.
+- **Reliable Windows Minimize, Maximize/Restore & Close (`wedebug-native/src/main.rs`, `ui/main.slint`, `ui/components/reusable.slint`)**:
+  - Replaced Slint wrapper calls with direct Win32 `ShowWindow(SW_MINIMIZE / SW_MAXIMIZE / SW_RESTORE)`, `IsZoomed` state sync, and `PostMessageW(WM_CLOSE)` + `ui.hide()` + `slint::quit_event_loop()` inside `native_frame` (with cross-platform fallbacks).
+  - Kept top/top-right resize grips (`n`, `ne`) clear of the `Minimize`/`Maximize`/`Close` buttons and pinned `WindowControlButton`'s `TouchArea` explicitly to `100% × 100%`.
+
+### Changed
+- Synced version **`0.11.3-beta`** across `package.json`, `index.html`, `server.ts`, `src/core/version.ts`, `wedebug-native/Cargo.toml`, `wedebug-native/ui/main.slint`, `wedebug-native/installer/wedebug.iss`, `wedebug-native/README.md`, `src/modules/ProjectModule.tsx`, and `beta-version.md`.
+
+---
+
 ## `0.11.2-beta` — Fix Rust `E0382` Move Errors & Slint 1.19 Binding Loops
 **Type:** Bug Fix  
 **Release Files:** `WeDebug-v0.11.2-setup-x64.exe` · `WeDebug-v0.11.2-portable-x64.exe`

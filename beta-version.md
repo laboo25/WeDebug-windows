@@ -1,13 +1,13 @@
 # WeDebug — Beta Version Roadmap (`beta-version.md`)
 
-**Current Version:** `0.11.2-beta`  
-**Previous Version:** `0.11.1-beta`  
+**Current Version:** `0.11.3-beta`  
+**Previous Version:** `0.11.2-beta`  
 **Version Structure:** `major update.add new feature.fix bugs`  
 **GitHub Tag Policy:** Always unique (`v<version>`, automatically appending `-b<run_number>` if that tag already exists remotely)  
 **Main Project:** `wedebug-native/` (Rust + Slint, MIT License)  
 **Release Files (GitHub Release — no workflow artifact upload):**  
-- Setup Installer: `WeDebug-v0.11.2-setup-x64.exe`  
-- Portable Executable: `WeDebug-v0.11.2-portable-x64.exe`  
+- Setup Installer: `WeDebug-v0.11.3-setup-x64.exe`  
+- Portable Executable: `WeDebug-v0.11.3-portable-x64.exe`  
 
 ## Beta Phases Status
 
@@ -30,12 +30,19 @@
 | Phase 15 | Web Preview & Accurate DevTools | Complete | Added real Web Preview options (native CDP screenshot + click-to-pick, Edge/Chrome App Window launcher, simulator styled `previewHtml` + Live Site + DOM Map), recursive nested `Elements` tree, safe CDP `Storage` scan, static key refs, and improved `Console` (`0.11.0-beta`). |
 | Phase 16 | Lightweight Binary & Professional Polish | Complete | Removed unused `chrono` and `lucide-react` deps, enabled `panic = "abort"` for smaller Windows `.exe`, added seamless rounded active browser tabs, `100ms` micro-transitions, and a minimal `24px` status bar in both native and simulator (`0.11.1-beta`). |
 | Phase 17 | Rust E0382 & Slint 1.19 Binding Loop Fix | Complete | Hoisted `Arc::clone(&browser_state)` outside `on_attach_cdp` / `on_attach_cdp_target` closures and broke all `is-compact` binding loops in `ui/main.slint` (`0.11.2-beta`). |
+| Phase 18 | Status Bar Docking & Native Win32 Input Fix | Complete | Docked `24px` status bar flush at bottom of outer `VerticalLayout`, clipped viewport, fixed frozen input/tabs after `WM_NCLBUTTONDOWN` drag/resize via deferred call + `GetCursorPos` + `GetAsyncKeyState` + Slint `PointerReleased`/`PointerExited` reset, upgraded `Minimize`/`Maximize`/`Close` to direct Win32 calls, and cleared resize-grip overlap (`0.11.3-beta`). |
 
 ## Version-by-Version Change Log
 
 > Full detailed changelog lives in [`CHANGELOG.md`](./CHANGELOG.md). Every future version update must update both `beta-version.md` and `CHANGELOG.md`.
 
-### `0.11.2-beta` (Current — Bug Fix)
+### `0.11.3-beta` (Current — Critical Bug Fix)
+- **Fixed:** Moved the `24px` status bar out of the content viewport `Rectangle` into the outer `VerticalLayout` (`vertical-stretch: 0`) and added `clip: true` on the viewport so it docks cleanly at the bottom edge instead of cutting across the WeDebug start screen.
+- **Fixed:** Fixed frozen tabs, buttons, and clicks caused by `SendMessageW(WM_NCLBUTTONDOWN)` swallowing `WM_LBUTTONUP` inside Slint's `pointer-event` handler — deferred drag/resize via `invoke_from_event_loop`, added `GetAsyncKeyState(VK_LBUTTON)` + `GetCursorPos` `lparam`, and dispatched `PointerReleased` + `PointerExited` immediately after the modal loop ends.
+- **Fixed:** Upgraded `Minimize`, `Maximize/Restore`, and `Close` to direct Win32 `ShowWindow`/`IsZoomed`/`PostMessageW(WM_CLOSE)` + `quit_event_loop()`, cleared `n`/`ne` resize-grip overlap over the caption buttons, and set explicit `100% × 100%` bounds on `WindowControlButton`'s `TouchArea`.
+- **Changed:** Bumped all version strings and EXE filenames to `0.11.3`.
+
+### `0.11.2-beta` (Bug Fix)
 - **Fixed:** Resolved both Rust `E0382` move errors in `wedebug-native/src/main.rs` by cloning `browser_state` before moving into `window.on_attach_cdp` and `window.on_attach_cdp_target`.
 - **Fixed:** Cleared all Slint 1.19 `is-compact` layout binding-loop warnings in `wedebug-native/ui/main.slint` by pinning explicit `x`/`y`/`width`/`height` on the root wrapper, titlebar brand layout (with responsive width), navbar layout, and viewport layout.
 - **Changed:** Bumped all version strings and EXE filenames to `0.11.2`.

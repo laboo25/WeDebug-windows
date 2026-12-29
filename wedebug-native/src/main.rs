@@ -26,6 +26,12 @@ mod native_frame {
     use slint::Window;
 
     const WM_NCLBUTTONDOWN: u32 = 0x00A1;
+    const WM_CLOSE: u32 = 0x0010;
+    const SW_MAXIMIZE: i32 = 3;
+    const SW_MINIMIZE: i32 = 6;
+    const SW_RESTORE: i32 = 9;
+    const VK_LBUTTON: i32 = 0x01;
+
     pub const HTCAPTION: usize = 2;
     pub const HTLEFT: usize = 10;
     pub const HTRIGHT: usize = 11;
@@ -36,23 +42,104 @@ mod native_frame {
     pub const HTBOTTOMLEFT: usize = 16;
     pub const HTBOTTOMRIGHT: usize = 17;
 
+    #[repr(C)]
+    struct Point {
+        x: i32,
+        y: i32,
+    }
+
     #[link(name = "user32")]
     extern "system" {
         fn ReleaseCapture() -> i32;
         fn SendMessageW(hwnd: isize, msg: u32, wparam: usize, lparam: isize) -> isize;
+        fn PostMessageW(hwnd: isize, msg: u32, wparam: usize, lparam: isize) -> i32;
+        fn ShowWindow(hwnd: isize, cmd_show: i32) -> i32;
+        fn IsZoomed(hwnd: isize) -> i32;
+        fn GetCursorPos(point: *mut Point) -> i32;
+        fn GetAsyncKeyState(vkey: i32) -> i16;
+    }
+
+    fn win32_hwnd(window: &Window) -> Option<isize> {
+        let slint_handle = window.window_handle();
+        let raw = slint_handle.window_handle().ok()?;
+        match raw.as_raw() {
+            RawWindowHandle::Win32(win32) => Some(win32.hwnd.get()),
+            _ => None,
+        }
     }
 
     pub fn start_nc_action(window: &Window, hit_test: usize) {
-        let slint_handle = window.window_handle();
-        if let Ok(raw) = slint_handle.window_handle() {
-            if let RawWindowHandle::Win32(win32) = raw.as_raw() {
-                let hwnd = win32.hwnd.get();
-                // SAFETY: hwnd is a valid live Win32 window handle obtained from Slint
-                // during a user pointer-down interaction.
-                unsafe {
-                    ReleaseCapture();
-                    SendMessageW(hwnd, WM_NCLBUTTONDOWN, hit_test, 0);
+        let Some(hwnd) = win32_hwnd(window) else { return };
+        // SAFETY: hwnd is a valid live Win32 window handle obtained from Slint.
+        unsafe {
+            // Skip modal move/resize if the user already released the left mouse button.
+            if GetAsyncKeyState(VK_LBUTTON) >= 0 {
+                return;
+            }
+            let mut pt = Point { x: 0, y: 0 };
+            let lparam = if GetCursorPos(&mut pt) != 0 {
+                ((pt.y as i16 as u16 as isize) << 16) | (pt.x as i16 as u16 as isize)
+            } else {
+                0
+            };
+            ReleaseCapture();
+            SendMessageW(hwnd, WM_NCLBUTTONDOWN, hit_test, lparam);
+        }
+        // Windows consumes WM_LBUTTONUP during the modal move/resize loop; reset Slint's
+        // pointer state immediately so tabs, buttons, and caption controls never get stuck.
+        #[allow(deprecated)]
+        let _ = window.try_dispatch_event(slint::platform::WindowEvent::PointerReleased {
+            position: slint::LogicalPosition::new(-1.0, -1.0),
+            button: slint::platform::PointerEventButton::Left,
+        });
+        #[allow(deprecated)]
+        let _ = window.try_dispatch_event(slint::platform::WindowEvent::PointerExited);
+    }
+
+    pub fn minimize(window: &Window) {
+        if let Some(hwnd) = win32_hwnd(window) {
+            // SAFETY: hwnd is a valid live Win32 window handle.
+            unsafe {
+                ShowWindow(hwnd, SW_MINIMIZE);
+            }
+        } else {
+            window.set_minimized(true);
+        }
+    }
+
+    pub fn is_maximized(window: &Window) -> bool {
+        if let Some(hwnd) = win32_hwnd(window) {
+            // SAFETY: hwnd is a valid live Win32 window handle.
+            unsafe { IsZoomed(hwnd) != 0 }
+        } else {
+            window.is_maximized()
+        }
+    }
+
+    pub fn toggle_maximize(window: &Window) -> bool {
+        if let Some(hwnd) = win32_hwnd(window) {
+            // SAFETY: hwnd is a valid live Win32 window handle.
+            unsafe {
+                if IsZoomed(hwnd) != 0 {
+                    ShowWindow(hwnd, SW_RESTORE);
+                    false
+                } else {
+                    ShowWindow(hwnd, SW_MAXIMIZE);
+                    true
                 }
+            }
+        } else {
+            let next = !window.is_maximized();
+            window.set_maximized(next);
+            next
+        }
+    }
+
+    pub fn close(window: &Window) {
+        if let Some(hwnd) = win32_hwnd(window) {
+            // SAFETY: hwnd is a valid live Win32 window handle.
+            unsafe {
+                PostMessageW(hwnd, WM_CLOSE, 0, 0);
             }
         }
     }
@@ -73,6 +160,22 @@ mod native_frame {
     pub const HTBOTTOMRIGHT: usize = 17;
 
     pub fn start_nc_action(_window: &Window, _hit_test: usize) {}
+
+    pub fn minimize(window: &Window) {
+        window.set_minimized(true);
+    }
+
+    pub fn is_maximized(window: &Window) -> bool {
+        window.is_maximized()
+    }
+
+    pub fn toggle_maximize(window: &Window) -> bool {
+        let next = !window.is_maximized();
+        window.set_maximized(next);
+        next
+    }
+
+    pub fn close(_window: &Window) {}
 }
 
 fn trigger_inspection(
@@ -517,49 +620,57 @@ async fn main() -> Result<(), slint::PlatformError> {
         });
     });
 
-    // Custom frameless titlebar controls (smooth native Win32 drag & 8-edge resize)
+    // Custom frameless titlebar controls (smooth native Win32 drag, 8-edge resize & caption actions)
     let win_drag = window.as_weak();
     window.on_start_drag_window(move || {
-        if let Some(ui) = win_drag.upgrade() {
-            if !ui.window().is_maximized() {
-                native_frame::start_nc_action(ui.window(), native_frame::HTCAPTION);
+        let weak = win_drag.clone();
+        let _ = slint::invoke_from_event_loop(move || {
+            if let Some(ui) = weak.upgrade() {
+                let max = native_frame::is_maximized(ui.window());
+                ui.set_is_maximized(max);
+                if !max {
+                    native_frame::start_nc_action(ui.window(), native_frame::HTCAPTION);
+                }
             }
-        }
+        });
     });
 
     let win_resize = window.as_weak();
     window.on_start_resize_window(move |dir| {
-        if let Some(ui) = win_resize.upgrade() {
-            if ui.window().is_maximized() {
-                return;
+        let hit = match dir.as_str() {
+            "n" => native_frame::HTTOP,
+            "s" => native_frame::HTBOTTOM,
+            "e" => native_frame::HTRIGHT,
+            "w" => native_frame::HTLEFT,
+            "ne" => native_frame::HTTOPRIGHT,
+            "nw" => native_frame::HTTOPLEFT,
+            "se" => native_frame::HTBOTTOMRIGHT,
+            "sw" => native_frame::HTBOTTOMLEFT,
+            _ => return,
+        };
+        let weak = win_resize.clone();
+        let _ = slint::invoke_from_event_loop(move || {
+            if let Some(ui) = weak.upgrade() {
+                let max = native_frame::is_maximized(ui.window());
+                ui.set_is_maximized(max);
+                if !max {
+                    native_frame::start_nc_action(ui.window(), hit);
+                }
             }
-            let hit = match dir.as_str() {
-                "n" => native_frame::HTTOP,
-                "s" => native_frame::HTBOTTOM,
-                "e" => native_frame::HTRIGHT,
-                "w" => native_frame::HTLEFT,
-                "ne" => native_frame::HTTOPRIGHT,
-                "nw" => native_frame::HTTOPLEFT,
-                "se" => native_frame::HTBOTTOMRIGHT,
-                "sw" => native_frame::HTBOTTOMLEFT,
-                _ => return,
-            };
-            native_frame::start_nc_action(ui.window(), hit);
-        }
+        });
     });
 
     let win_min = window.as_weak();
     window.on_minimize_window(move || {
         if let Some(ui) = win_min.upgrade() {
-            ui.window().set_minimized(true);
+            native_frame::minimize(ui.window());
         }
     });
 
     let win_max = window.as_weak();
     window.on_toggle_maximize(move || {
         if let Some(ui) = win_max.upgrade() {
-            let next = !ui.window().is_maximized();
-            ui.window().set_maximized(next);
+            let next = native_frame::toggle_maximize(ui.window());
             ui.set_is_maximized(next);
         }
     });
@@ -567,8 +678,10 @@ async fn main() -> Result<(), slint::PlatformError> {
     let win_close_app = window.as_weak();
     window.on_close_window(move || {
         if let Some(ui) = win_close_app.upgrade() {
+            native_frame::close(ui.window());
             let _ = ui.hide();
         }
+        let _ = slint::quit_event_loop();
     });
 
     // Discover all open mobile WebView / Chrome Android / desktop CDP targets on loopback port

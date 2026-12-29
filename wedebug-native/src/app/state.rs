@@ -52,6 +52,7 @@ pub struct BrowserState {
     pub tabs: Vec<TabSession>,
     pub active_tab_id: i32,
     pub recent_urls: Vec<String>,
+    pub active_cdp_ws_url: Option<String>,
 }
 
 impl BrowserState {
@@ -61,6 +62,7 @@ impl BrowserState {
             tabs: vec![TabSession::new(1)],
             active_tab_id: 1,
             recent_urls: Vec::new(),
+            active_cdp_ws_url: None,
         }
     }
 
@@ -189,6 +191,8 @@ fn clear_report_view(window: &MainWindow, registry: &ModuleRegistry) {
     window.set_selected_element_index(-1);
     window.set_selected_element_selector("".into());
     window.set_selected_element_detail("".into());
+    window.set_has_preview_image(false);
+    window.set_preview_note("".into());
     window.set_element_nodes(ModelRc::new(VecModel::from(Vec::<ElementNodeItem>::new())));
     sync_nav_modules(window, registry, None);
 }
@@ -321,9 +325,24 @@ fn to_diag_model(rows: &[DiagnosticEntry]) -> ModelRc<DiagnosticItem> {
     ModelRc::new(VecModel::from(mapped))
 }
 
+fn extract_attr_value(attrs: &str, name: &str) -> String {
+    let needle = format!("{}=\"", name);
+    if let Some(idx) = attrs.find(&needle) {
+        let rest = &attrs[idx + needle.len()..];
+        if let Some(end) = rest.find('"') {
+            return rest[..end].to_string();
+        }
+    }
+    String::new()
+}
+
 fn to_element_nodes_model(rows: &[KeyValueEntry]) -> ModelRc<ElementNodeItem> {
     let mut nodes = Vec::new();
-    for (idx, r) in rows.iter().enumerate() {
+    for r in rows {
+        // Keep only actual DOM outline nodes in the clickable tree (meta/heading/count stay in summary)
+        if !r.note.starts_with("DOM Node") && !r.note.starts_with("Depth ") {
+            continue;
+        }
         let leading_spaces = r.key.chars().take_while(|c| *c == ' ').count();
         let depth = (leading_spaces / 2).min(8) as i32;
         let trimmed_key = r.key.trim();
@@ -331,18 +350,30 @@ fn to_element_nodes_model(rows: &[KeyValueEntry]) -> ModelRc<ElementNodeItem> {
             .trim_start_matches('<')
             .trim_end_matches('>')
             .to_string();
-        let selector = if tag.is_empty() {
+        let id = extract_attr_value(&r.value, "id");
+        let class_name = extract_attr_value(&r.value, "class");
+        let selector = if !id.is_empty() {
+            format!("{}#{}", tag, id)
+        } else if let Some(first_cls) = class_name.split_whitespace().next() {
+            format!("{}.{}", tag, first_cls)
+        } else if tag.is_empty() {
             trimmed_key.to_string()
         } else {
             tag.clone()
         };
+        let text_preview = r
+            .note
+            .strip_prefix("DOM Node · ")
+            .unwrap_or("")
+            .to_string();
+        let idx = nodes.len() as i32;
         nodes.push(ElementNodeItem {
-            index: idx as i32,
+            index: idx,
             tag: tag.into(),
-            id: "".into(),
-            class_name: "".into(),
+            id: id.into(),
+            class_name: class_name.into(),
             attributes: r.value.clone().into(),
-            text_preview: r.note.clone().into(),
+            text_preview: text_preview.into(),
             depth,
             selector: selector.into(),
         });

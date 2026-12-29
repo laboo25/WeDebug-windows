@@ -1,7 +1,10 @@
 use std::collections::HashMap;
+use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
+use base64::{engine::general_purpose::STANDARD, Engine as _};
 use futures_util::{SinkExt, StreamExt};
+use image::ImageFormat;
 use serde_json::{json, Value};
 use tokio_tungstenite::connect_async;
 use tokio_tungstenite::tungstenite::Message;
@@ -21,10 +24,22 @@ pub struct CdpTarget {
     pub ws_url: String,
 }
 
+/// Decoded PNG screenshot captured from an attached live CDP tab or mobile WebView.
+#[derive(Debug, Clone)]
+pub struct PreviewScreenshot {
+    pub rgba: Vec<u8>,
+    pub width: u32,
+    pub height: u32,
+    pub viewport_width: f64,
+    pub viewport_height: f64,
+    pub target_url: String,
+}
+
 /// Structured live telemetry captured from a user's existing Edge/Chrome/WebView2
 /// or USB-forwarded mobile Android Chrome / WebView tab over loopback CDP (0 MB bundled engine).
 #[derive(Debug, Clone, Default)]
 pub struct CdpSnapshot {
+    pub active_ws_url: String,
     pub target_title: String,
     pub target_url: String,
     pub target_origin: String,
@@ -235,6 +250,7 @@ async fn capture_over_ws(
     origin: &str,
 ) -> Result<CdpSnapshot, String> {
     let mut snapshot = CdpSnapshot {
+        active_ws_url: ws_url.to_string(),
         target_title: title.to_string(),
         target_url: url_str.to_string(),
         target_origin: origin.to_string(),
@@ -248,16 +264,21 @@ async fn capture_over_ws(
     let (mut write, mut read) = ws_stream.split();
 
     let storage_expr = r#"(async () => {
-        const readKeys = (st) => {
-            if (!st) return [];
-            const out = [];
-            for (let i = 0; i < Math.min(st.length, 60); i++) {
-                const k = st.key(i);
-                if (!k) continue;
-                const v = st.getItem(k) || '';
-                out.push({ key: k, bytes: k.length + v.length });
+        const readKeys = (getter) => {
+            try {
+                const st = getter();
+                if (!st) return [];
+                const out = [];
+                for (let i = 0; i < Math.min(st.length, 80); i++) {
+                    const k = st.key(i);
+                    if (!k) continue;
+                    const v = st.getItem(k) || '';
+                    out.push({ key: k, bytes: k.length + v.length });
+                }
+                return out;
+            } catch {
+                return [];
             }
-            return out;
         };
         let idb = [];
         try {
@@ -279,10 +300,14 @@ async fn capture_over_ws(
                 swList = (regs || []).map(r => r.scope + (r.active ? ' (active)' : r.waiting ? ' (waiting)' : ' (installing)'));
             }
         } catch {}
+        let cookieCount = 0;
+        try {
+            cookieCount = document.cookie ? document.cookie.split(';').filter(Boolean).length : 0;
+        } catch {}
         return JSON.stringify({
-            local: readKeys(window.localStorage),
-            session: readKeys(window.sessionStorage),
-            cookieCount: document.cookie ? document.cookie.split(';').filter(Boolean).length : 0,
+            local: readKeys(() => window.localStorage),
+            session: readKeys(() => window.sessionStorage),
+            cookieCount,
             idb,
             caches: cacheNames,
             serviceWorkers: swList
@@ -293,7 +318,7 @@ async fn capture_over_ws(
         json!({ "id": 1, "method": "Runtime.enable" }),
         json!({ "id": 2, "method": "Log.enable" }),
         json!({ "id": 3, "method": "Network.enable" }),
-        json!({ "id": 4, "method": "DOM.getDocument", "params": { "depth": 4 } }),
+        json!({ "id": 4, "method": "DOM.getDocument", "params": { "depth": 10, "pierce": false } }),
         json!({ "id": 5, "method": "Network.getCookies" }),
         json!({
             "id": 6,
@@ -305,6 +330,14 @@ async fn capture_over_ws(
             }
         }),
     ];
+
+    if !url_str.is_empty() && (url_str.starts_with("http://") || url_str.starts_with("https://")) {
+        commands.push(json!({
+            "id": 8,
+            "method": "Network.getCookies",
+            "params": { "urls": [url_str] }
+        }));
+    }
 
     if !origin.is_empty() && origin != "null" {
         commands.push(json!({
@@ -527,7 +560,10 @@ async fn capture_over_ws(
                             collect_dom_preview(root, 0, &mut snapshot.elements_entries);
                         }
                     }
-                    5 => {
+                    5 | 8 => {
+                        if id == 8 && !snapshot.cookie_entries.is_empty() {
+                            continue;
+                        }
                         if let Some(cookies) =
                             payload.pointer("/result/cookies").and_then(Value::as_array)
                         {
@@ -573,7 +609,7 @@ async fn capture_over_ws(
                                         value: format!("{} key(s)", local_keys.len()),
                                         note: "Live CDP".into(),
                                     });
-                                    for item in local_keys.iter().take(50) {
+                                    for item in local_keys.iter().take(60) {
                                         let name = item.get("key").and_then(Value::as_str).unwrap_or("");
                                         let bytes = item.get("bytes").and_then(Value::as_u64).unwrap_or(0);
                                         if !name.is_empty() {
@@ -593,7 +629,7 @@ async fn capture_over_ws(
                                         value: format!("{} key(s)", session_keys.len()),
                                         note: "Live CDP".into(),
                                     });
-                                    for item in session_keys.iter().take(50) {
+                                    for item in session_keys.iter().take(60) {
                                         let name = item.get("key").and_then(Value::as_str).unwrap_or("");
                                         let bytes = item.get("bytes").and_then(Value::as_u64).unwrap_or(0);
                                         if !name.is_empty() {
@@ -692,21 +728,313 @@ async fn capture_over_ws(
     Ok(snapshot)
 }
 
-/// Evaluates a developer-entered JS expression strictly inside their own attached
-/// local loopback Edge/Chrome/WebView2 or forwarded mobile WebView tab.
-pub async fn evaluate_expression(port: u16, expression: &str) -> Result<DiagnosticEntry, String> {
-    let expr = expression.trim();
-    if expr.is_empty() {
-        return Err("Enter a JavaScript expression to evaluate on the attached tab.".into());
+async fn resolve_target_ws(port: u16, active_ws: Option<&str>) -> Result<(String, String), String> {
+    if let Some(ws) = active_ws.filter(|s| !s.trim().is_empty()) {
+        if is_loopback_ws_url(ws) {
+            return Ok((ws.to_string(), String::new()));
+        }
     }
-
     let targets = list_targets(port).await?;
     let selected = targets
         .iter()
         .find(|t| t.target_type == "page")
         .unwrap_or(&targets[0]);
+    Ok((selected.ws_url.clone(), selected.url.clone()))
+}
 
-    let (ws_stream, _) = connect_async(selected.ws_url.as_str())
+fn describe_cdp_node(node: &Value) -> KeyValueEntry {
+    let tag = node
+        .get("localName")
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+        .or_else(|| node.get("nodeName").and_then(Value::as_str))
+        .unwrap_or("node")
+        .to_ascii_lowercase();
+
+    let mut id_attr = String::new();
+    let mut cls_attr = String::new();
+    let mut attr_pairs = Vec::new();
+    if let Some(arr) = node.get("attributes").and_then(Value::as_array) {
+        let mut i = 0;
+        while i + 1 < arr.len() {
+            if let (Some(k), Some(v)) = (arr[i].as_str(), arr[i + 1].as_str()) {
+                if k == "id" {
+                    id_attr = v.to_string();
+                } else if k == "class" {
+                    cls_attr = v.to_string();
+                }
+                if attr_pairs.len() < 6 {
+                    attr_pairs.push(format!("{}=\"{}\"", k, v));
+                }
+            }
+            i += 2;
+        }
+    }
+
+    let selector = if !id_attr.is_empty() {
+        format!("{}#{}", tag, id_attr)
+    } else if let Some(first_cls) = cls_attr.split_whitespace().next() {
+        format!("{}.{}", tag, first_cls)
+    } else {
+        tag.clone()
+    };
+
+    let detail = if attr_pairs.is_empty() {
+        format!("<{}> (no attributes)", tag)
+    } else {
+        format!("<{} {}>", tag, attr_pairs.join(" "))
+    };
+
+    KeyValueEntry {
+        key: selector,
+        value: detail,
+        note: "CDP Pick".into(),
+    }
+}
+
+/// Captures a real rendered PNG screenshot and CSS viewport size from the attached tab over loopback CDP.
+pub async fn capture_screenshot_via_cdp(
+    port: u16,
+    active_ws: Option<&str>,
+) -> Result<PreviewScreenshot, String> {
+    let (ws_url, target_url) = resolve_target_ws(port, active_ws).await?;
+    let (ws_stream, _) = connect_async(ws_url.as_str())
+        .await
+        .map_err(|e| format!("Failed to open CDP WebSocket: {}", e))?;
+    let (mut write, mut read) = ws_stream.split();
+
+    let cmds = [
+        json!({ "id": 1, "method": "Page.enable" }),
+        json!({
+            "id": 2,
+            "method": "Runtime.evaluate",
+            "params": {
+                "expression": "JSON.stringify({ w: window.innerWidth, h: window.innerHeight, url: location.href })",
+                "returnByValue": true
+            }
+        }),
+        json!({
+            "id": 3,
+            "method": "Page.captureScreenshot",
+            "params": { "format": "png", "fromSurface": true }
+        }),
+    ];
+
+    for cmd in &cmds {
+        write
+            .send(Message::Text(cmd.to_string()))
+            .await
+            .map_err(|e| format!("Failed sending screenshot command: {}", e))?;
+    }
+
+    let mut viewport_width = 1280.0f64;
+    let mut viewport_height = 720.0f64;
+    let mut resolved_url = target_url;
+    let mut b64_png: Option<String> = None;
+
+    let _ = tokio::time::timeout(Duration::from_secs(6), async {
+        while let Some(msg_res) = read.next().await {
+            let Ok(Message::Text(text)) = msg_res else {
+                continue;
+            };
+            let Ok(payload) = serde_json::from_str::<Value>(&text) else {
+                continue;
+            };
+            match payload.get("id").and_then(Value::as_u64) {
+                Some(2) => {
+                    if let Some(raw) = payload.pointer("/result/result/value").and_then(Value::as_str) {
+                        if let Ok(parsed) = serde_json::from_str::<Value>(raw) {
+                            viewport_width = parsed.get("w").and_then(Value::as_f64).unwrap_or(1280.0);
+                            viewport_height = parsed.get("h").and_then(Value::as_f64).unwrap_or(720.0);
+                            if let Some(u) = parsed.get("url").and_then(Value::as_str) {
+                                resolved_url = u.to_string();
+                            }
+                        }
+                    }
+                }
+                Some(3) => {
+                    b64_png = payload
+                        .pointer("/result/data")
+                        .and_then(Value::as_str)
+                        .map(str::to_string);
+                    break;
+                }
+                _ => {}
+            }
+        }
+    })
+    .await;
+
+    let _ = write.close().await;
+
+    let encoded = b64_png.ok_or_else(|| "Browser did not return a screenshot. Make sure the tab is visible and attached via CDP.".to_string())?;
+    let png_bytes = STANDARD
+        .decode(encoded.as_bytes())
+        .map_err(|e| format!("Failed decoding CDP screenshot: {}", e))?;
+    let decoded = image::load_from_memory_with_format(&png_bytes, ImageFormat::Png)
+        .map_err(|e| format!("Failed reading PNG preview: {}", e))?
+        .into_rgba8();
+
+    let (width, height) = decoded.dimensions();
+    Ok(PreviewScreenshot {
+        rgba: decoded.into_raw(),
+        width,
+        height,
+        viewport_width,
+        viewport_height,
+        target_url: resolved_url,
+    })
+}
+
+/// Clicks directly on a normalized point `(0..1, 0..1)` of the Web Preview screenshot
+/// and resolves the real DOM node under that coordinate using `DOM.getNodeForLocation`.
+pub async fn pick_element_at_point_via_cdp(
+    port: u16,
+    active_ws: Option<&str>,
+    norm_x: f32,
+    norm_y: f32,
+) -> Result<KeyValueEntry, String> {
+    let (ws_url, _) = resolve_target_ws(port, active_ws).await?;
+    let (ws_stream, _) = connect_async(ws_url.as_str())
+        .await
+        .map_err(|e| format!("Failed to open CDP WebSocket: {}", e))?;
+    let (mut write, mut read) = ws_stream.split();
+
+    let init_cmds = [
+        json!({ "id": 1, "method": "DOM.enable" }),
+        json!({
+            "id": 2,
+            "method": "Runtime.evaluate",
+            "params": {
+                "expression": "JSON.stringify({ w: window.innerWidth, h: window.innerHeight })",
+                "returnByValue": true
+            }
+        }),
+    ];
+    for cmd in &init_cmds {
+        write
+            .send(Message::Text(cmd.to_string()))
+            .await
+            .map_err(|e| format!("CDP pick send failed: {}", e))?;
+    }
+
+    let picked = tokio::time::timeout(Duration::from_secs(5), async {
+        while let Some(msg_res) = read.next().await {
+            let Ok(Message::Text(text)) = msg_res else {
+                continue;
+            };
+            let Ok(payload) = serde_json::from_str::<Value>(&text) else {
+                continue;
+            };
+            match payload.get("id").and_then(Value::as_u64) {
+                Some(2) => {
+                    let mut vw = 1280.0f64;
+                    let mut vh = 720.0f64;
+                    if let Some(raw) = payload.pointer("/result/result/value").and_then(Value::as_str) {
+                        if let Ok(parsed) = serde_json::from_str::<Value>(raw) {
+                            vw = parsed.get("w").and_then(Value::as_f64).unwrap_or(1280.0);
+                            vh = parsed.get("h").and_then(Value::as_f64).unwrap_or(720.0);
+                        }
+                    }
+                    let px = (norm_x.clamp(0.0, 1.0) as f64 * vw).round() as i64;
+                    let py = (norm_y.clamp(0.0, 1.0) as f64 * vh).round() as i64;
+                    let loc_cmd = json!({
+                        "id": 3,
+                        "method": "DOM.getNodeForLocation",
+                        "params": { "x": px, "y": py, "includeUserAgentShadowDOM": false }
+                    });
+                    let _ = write.send(Message::Text(loc_cmd.to_string())).await;
+                }
+                Some(3) => {
+                    if let Some(backend_id) = payload.pointer("/result/backendNodeId").and_then(Value::as_i64) {
+                        let desc_cmd = json!({
+                            "id": 4,
+                            "method": "DOM.describeNode",
+                            "params": { "backendNodeId": backend_id }
+                        });
+                        let _ = write.send(Message::Text(desc_cmd.to_string())).await;
+                    } else {
+                        return Err("No DOM node found at that preview coordinate.".to_string());
+                    }
+                }
+                Some(4) => {
+                    let node = payload.pointer("/result/node").cloned().unwrap_or(Value::Null);
+                    return Ok(describe_cdp_node(&node));
+                }
+                _ => {}
+            }
+        }
+        Err("CDP WebSocket closed before resolving clicked element.".to_string())
+    })
+    .await
+    .map_err(|_| "Timed out resolving preview click via CDP.".to_string())?;
+
+    let _ = write.close().await;
+    picked
+}
+
+/// Launches the user's already-installed free system browser (Edge / Chrome / Brave) in clean
+/// chromeless `--app=<url>` mode with loopback CDP enabled — 0 MB bundled browser engine.
+pub fn launch_app_preview_window(url: &str, port: u16) -> Result<String, String> {
+    let parsed = Url::parse(url.trim())
+        .map_err(|_| "Enter a valid http:// or https:// URL first.".to_string())?;
+    if !matches!(parsed.scheme(), "http" | "https") {
+        return Err("Only http:// and https:// URLs can be opened in App Preview mode.".into());
+    }
+
+    let candidates: &[&str] = if cfg!(windows) {
+        &[
+            r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+            r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+            r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+            r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+            r"C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe",
+            "msedge.exe",
+            "chrome.exe",
+            "brave.exe",
+        ]
+    } else {
+        &["google-chrome", "chromium", "microsoft-edge", "brave-browser"]
+    };
+
+    let app_arg = format!("--app={}", parsed.as_str());
+    let port_arg = format!("--remote-debugging-port={}", port);
+
+    for bin in candidates {
+        let is_abs = bin.contains('\\') || bin.contains('/');
+        if is_abs && !Path::new(bin).exists() {
+            continue;
+        }
+        if Command::new(bin)
+            .args([app_arg.as_str(), port_arg.as_str(), "--new-window"])
+            .spawn()
+            .is_ok()
+        {
+            return Ok(format!(
+                "Opened App Preview window (port {}). Click Attach & Preview to stream live view.",
+                port
+            ));
+        }
+    }
+
+    Err("Could not find Edge, Chrome, or Brave installed. Launch your browser with --remote-debugging-port=9222 manually.".into())
+}
+
+/// Evaluates a developer-entered JS expression strictly inside their own attached
+/// local loopback Edge/Chrome/WebView2 or forwarded mobile WebView tab.
+pub async fn evaluate_expression(
+    port: u16,
+    active_ws: Option<&str>,
+    expression: &str,
+) -> Result<DiagnosticEntry, String> {
+    let expr = expression.trim();
+    if expr.is_empty() {
+        return Err("Enter a JavaScript expression to evaluate on the attached tab.".into());
+    }
+
+    let (ws_url, fallback_url) = resolve_target_ws(port, active_ws).await?;
+
+    let (ws_stream, _) = connect_async(ws_url.as_str())
         .await
         .map_err(|e| format!("Failed to open CDP WebSocket: {}", e))?;
 
@@ -765,7 +1093,7 @@ pub async fn evaluate_expression(port: u16, expression: &str) -> Result<Diagnost
                     severity: "info".into(),
                     code: "EVAL".into(),
                     message: val_str,
-                    detail: format!("> {} · {}", expr, selected.url),
+                    detail: format!("> {} · {}", expr, fallback_url),
                 });
             }
         }
@@ -780,14 +1108,10 @@ pub async fn evaluate_expression(port: u16, expression: &str) -> Result<Diagnost
 
 /// Activates native Chrome/Edge/WebView2 click-to-select overlay (`Overlay.setInspectMode`)
 /// on the attached loopback tab and returns the clicked node's tag, attributes, and selector.
-pub async fn pick_element_via_cdp(port: u16) -> Result<KeyValueEntry, String> {
-    let targets = list_targets(port).await?;
-    let selected = targets
-        .iter()
-        .find(|t| t.target_type == "page")
-        .unwrap_or(&targets[0]);
+pub async fn pick_element_via_cdp(port: u16, active_ws: Option<&str>) -> Result<KeyValueEntry, String> {
+    let (ws_url, _) = resolve_target_ws(port, active_ws).await?;
 
-    let (ws_stream, _) = connect_async(&selected.ws_url)
+    let (ws_stream, _) = connect_async(ws_url.as_str())
         .await
         .map_err(|e| format!("Failed to open CDP WebSocket: {}", e))?;
     let (mut write, mut read) = ws_stream.split();
@@ -840,53 +1164,7 @@ pub async fn pick_element_via_cdp(port: u16) -> Result<KeyValueEntry, String> {
                 }
             } else if payload.get("id").and_then(Value::as_u64) == Some(4) && requested_backend_id.is_some() {
                 let node = payload.pointer("/result/node").cloned().unwrap_or(Value::Null);
-                let tag = node
-                    .get("localName")
-                    .and_then(Value::as_str)
-                    .filter(|s| !s.is_empty())
-                    .or_else(|| node.get("nodeName").and_then(Value::as_str))
-                    .unwrap_or("node")
-                    .to_ascii_lowercase();
-
-                let mut id_attr = String::new();
-                let mut cls_attr = String::new();
-                let mut attr_pairs = Vec::new();
-                if let Some(arr) = node.get("attributes").and_then(Value::as_array) {
-                    let mut i = 0;
-                    while i + 1 < arr.len() {
-                        if let (Some(k), Some(v)) = (arr[i].as_str(), arr[i + 1].as_str()) {
-                            if k == "id" {
-                                id_attr = v.to_string();
-                            } else if k == "class" {
-                                cls_attr = v.to_string();
-                            }
-                            if attr_pairs.len() < 6 {
-                                attr_pairs.push(format!("{}=\"{}\"", k, v));
-                            }
-                        }
-                        i += 2;
-                    }
-                }
-
-                let selector = if !id_attr.is_empty() {
-                    format!("{}#{}", tag, id_attr)
-                } else if let Some(first_cls) = cls_attr.split_whitespace().next() {
-                    format!("{}.{}", tag, first_cls)
-                } else {
-                    tag.clone()
-                };
-
-                let detail = if attr_pairs.is_empty() {
-                    format!("<{}> (no attributes)", tag)
-                } else {
-                    format!("<{} {}>", tag, attr_pairs.join(" "))
-                };
-
-                return Ok(KeyValueEntry {
-                    key: selector,
-                    value: detail,
-                    note: "CDP Pick".into(),
-                });
+                return Ok(describe_cdp_node(&node));
             }
         }
         Err("CDP WebSocket closed before an element was clicked.".to_string())
@@ -906,7 +1184,7 @@ pub async fn pick_element_via_cdp(port: u16) -> Result<KeyValueEntry, String> {
 }
 
 fn collect_dom_preview(node: &Value, depth: usize, out: &mut Vec<KeyValueEntry>) {
-    if out.len() >= 180 {
+    if out.len() >= 300 || depth > 10 {
         return;
     }
     let name = node
@@ -915,6 +1193,19 @@ fn collect_dom_preview(node: &Value, depth: usize, out: &mut Vec<KeyValueEntry>)
         .filter(|s| !s.is_empty())
         .or_else(|| node.get("nodeName").and_then(Value::as_str))
         .unwrap_or("#node");
+
+    // Skip empty text/comment noise so the Elements tree stays crisp and accurate
+    if name == "#text" || name == "#comment" || name == "#document" {
+        if name == "#document" {
+            if let Some(children) = node.get("children").and_then(Value::as_array) {
+                for child in children.iter().take(24) {
+                    collect_dom_preview(child, depth, out);
+                }
+            }
+        }
+        return;
+    }
+
     let indent = "  ".repeat(depth);
     let attrs = node
         .get("attributes")
@@ -922,9 +1213,10 @@ fn collect_dom_preview(node: &Value, depth: usize, out: &mut Vec<KeyValueEntry>)
         .map(|arr| {
             let mut pairs = Vec::new();
             let mut i = 0;
-            while i + 1 < arr.len() && pairs.len() < 4 {
+            while i + 1 < arr.len() && pairs.len() < 5 {
                 if let (Some(k), Some(v)) = (arr[i].as_str(), arr[i + 1].as_str()) {
-                    pairs.push(format!("{}=\"{}\"", k, v));
+                    let short_v: String = v.chars().take(48).collect();
+                    pairs.push(format!("{}=\"{}\"", k, short_v));
                 }
                 i += 2;
             }
@@ -932,14 +1224,35 @@ fn collect_dom_preview(node: &Value, depth: usize, out: &mut Vec<KeyValueEntry>)
         })
         .unwrap_or_default();
 
+    let mut text_hint = String::new();
+    if let Some(children) = node.get("children").and_then(Value::as_array) {
+        for c in children {
+            if c.get("nodeName").and_then(Value::as_str) == Some("#text") {
+                if let Some(val) = c.get("nodeValue").and_then(Value::as_str) {
+                    let t = val.trim();
+                    if !t.is_empty() {
+                        text_hint = t.chars().take(60).collect();
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    let note = if text_hint.is_empty() {
+        format!("DOM Node · d{}", depth)
+    } else {
+        format!("DOM Node · {}", text_hint)
+    };
+
     out.push(KeyValueEntry {
-        key: format!("{}<{}>", indent, name),
+        key: format!("{}<{}>", indent, name.to_ascii_lowercase()),
         value: if attrs.is_empty() { "—".into() } else { attrs },
-        note: format!("Depth {}", depth),
+        note,
     });
 
     if let Some(children) = node.get("children").and_then(Value::as_array) {
-        for child in children.iter().take(24) {
+        for child in children.iter().take(40) {
             collect_dom_preview(child, depth + 1, out);
         }
     }

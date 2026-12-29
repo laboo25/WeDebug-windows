@@ -1,6 +1,6 @@
 [package]
 name = "wedebug"
-version = "0.10.1"
+version = "0.11.0"
 edition = "2021"
 authors = ["WeDebug Contributors"]
 license = "MIT"
@@ -12,7 +12,10 @@ name = "wedebug"
 path = "src/main.rs"
 
 [dependencies]
-slint = { version = "~1.9", features = ["unstable-winit-030"] }
+slint = { version = "1.9", features = ["raw-window-handle-06"] }
+raw-window-handle = "0.6"
+base64 = "0.22"
+image = { version = "0.25", default-features = false, features = ["png"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "net"] }
 tokio-tungstenite = { version = "0.24", default-features = false, features = ["connect", "handshake"] }
 futures-util = "0.3"

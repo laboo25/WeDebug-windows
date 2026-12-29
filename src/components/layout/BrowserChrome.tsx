@@ -292,9 +292,9 @@ export function BrowserChrome({
             className="hidden items-center rounded-[var(--wd-radius-sm)] border border-[var(--wd-border-subtle)] bg-[var(--wd-bg-surface-alt)] p-0.5 md:flex"
           >
             {([
-              { id: 'standard', label: 'Standard', title: 'Full DevTools view' },
-              { id: 'split', label: 'Split', title: 'Split screen preview + DevTools' },
-              { id: 'floating', label: 'Float', title: 'Floating draggable DevTools' },
+              { id: 'standard', label: 'DevTools', title: 'Full DevTools view' },
+              { id: 'split', label: 'Preview', title: 'Split screen Web Preview + DevTools' },
+              { id: 'floating', label: 'Float', title: 'Floating draggable DevTools over Web Preview' },
             ] as const).map((item) => {
               const active = layoutMode === item.id;
               return (

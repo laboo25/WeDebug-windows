@@ -1,13 +1,13 @@
 # WeDebug — Beta Version Roadmap (`beta-version.md`)
 
-**Current Version:** `0.10.1-beta`  
-**Previous Version:** `0.10.0-beta`  
+**Current Version:** `0.11.0-beta`  
+**Previous Version:** `0.10.1-beta`  
 **Version Structure:** `major update.add new feature.fix bugs`  
 **GitHub Tag Policy:** Always unique (`v<version>`, automatically appending `-b<run_number>` if that tag already exists remotely)  
 **Main Project:** `wedebug-native/` (Rust + Slint, MIT License)  
 **Release Files (GitHub Release — no workflow artifact upload):**  
-- Setup Installer: `WeDebug-v0.10.1-setup-x64.exe`  
-- Portable Executable: `WeDebug-v0.10.1-portable-x64.exe`
+- Setup Installer: `WeDebug-v0.11.0-setup-x64.exe`  
+- Portable Executable: `WeDebug-v0.11.0-portable-x64.exe`
 
 ## Beta Phases Status
 
@@ -25,13 +25,20 @@
 | Phase 10 | Custom Frameless Titlebar | Complete | Replaced OS titlebar with custom frameless titlebar (`no-frame: true`), drag-to-move, double-click maximize, and flush Windows-style Minimize/Maximize-Restore/Close controls (`0.8.0-beta`). |
 | Phase 11 | Remote Mobile Debugging & UI Polish | Complete | Added dedicated `Remote` tab for Android WebView apps, Android Chrome, iOS Safari/WKWebView proxy, and desktop browsers using free `adb`/CDP; native target picker, USB ADB check, start-screen shortcut, and tab tooltips (`0.9.0-beta`). |
 | Phase 12 | Inspect Mode (Split, Float & Element Picker) | Complete | Added `Standard`/`Split`/`Float` modes, draggable/resizable Floating DevTools, interactive zero-JS click-to-select DOM canvas + sandboxed HTML preview (`Alt+I`), bi-directional `Elements` Node Inspector sync, and native CDP `Overlay.setInspectMode` picker (`0.10.0-beta`). |
-| Phase 13 | Native Titlebar, Resize & UI Polish | Complete | Pinned caption controls far-right, switched to smooth native `winit` `drag_window()` & 8-edge `drag_resize_window()`, expanded URL omnibox, moved `Pick`/`Split`/`Float` to DevTools strip & `Attach CDP` to `Console`, centered button icons, improved disabled contrast, and shortened tab labels (`0.10.1-beta`). |
+| Phase 13 | Native Titlebar, Resize & UI Polish | Complete | Pinned caption controls far-right, frameless 8-edge resize grips, expanded URL omnibox, moved `Pick`/`Split`/`Float` to DevTools strip & `Attach CDP` to `Console`, centered button icons, improved disabled contrast, and shortened tab labels (`0.10.1-beta`). |
+| Phase 14 | Slint 1.9 Win32 Handle Build Fix | Complete | Replaced invalid `unstable-winit-030` feature with stable `raw-window-handle-06` + direct Win32 `ReleaseCapture`/`SendMessageW` for smooth drag & 8-edge resize. |
+| Phase 15 | Web Preview & Accurate DevTools | Complete | Added real Web Preview options (native CDP screenshot + click-to-pick, Edge/Chrome App Window launcher, simulator styled `previewHtml` + Live Site + DOM Map), recursive nested `Elements` tree, safe CDP `Storage` scan, static key refs, and improved `Console` (`0.11.0-beta`). |
 
 ## Version-by-Version Change Log
 
 > Full detailed changelog lives in [`CHANGELOG.md`](./CHANGELOG.md). Every future version update must update both `beta-version.md` and `CHANGELOG.md`.
 
-### `0.10.1-beta` (Current — Bug Fix & UI Polish)
+### `0.11.0-beta` (Current — New Feature & Bug Fix)
+- **Fixed:** Resolved Slint 1.9 Cargo build error (`unstable-winit-030` removed → switched to stable `raw-window-handle-06` + direct Win32 `ReleaseCapture`/`SendMessageW` drag & 8-edge resize); fixed flat/empty `Elements` nesting & missing `id`/`class`/text preview; fixed CDP `storage_expr` `SecurityError` aborting `IndexedDB`/`Cache`/SW scans; tracked `active_cdp_ws_url` so eval/pick/preview always target the attached tab; added `Network.getCookies` URL fallback; improved static `Storage` key extraction and `Console` error/script counts.
+- **Added:** Native **`Preview`** button + **`Web Preview` | `DOM Map`** Split tabs with live CDP `Page.captureScreenshot` rendering (click preview to pick real element via `DOM.getNodeForLocation`) and **`Open App Window`** (system Edge/Chrome/Brave `--app=<url>`, 0 MB bundled engine). Simulator upgraded with full safe `previewHtml` (`<base href>` injected, scripts stripped), **`Live Site`** iframe with `X-Frame-Options`/CSP detection, **`DOM Map`**, and **`Open`** link.
+- **Changed:** Bumped all version strings and EXE filenames to `0.11.0`.
+
+### `0.10.1-beta` (Bug Fix & UI Polish)
 - **Fixed:** Pinned `Minimize`/`Maximize`/`Close` caption buttons flush to the far right of the native titlebar, enabled silky-smooth native OS `drag_window()` and 8-direction `drag_resize_window()` via Slint `unstable-winit-030`, expanded the crushed URL omnibox across the full toolbar, moved `Pick`/`Split`/`Float` into a compact right-aligned group on the DevTools tab strip, moved `9222`/`Attach CDP` into the `Console` header, centered button/diagnostic icons vertically, improved disabled `Inspect` button contrast, polished Start Screen buttons, and shortened verbose tab labels (`Assets`, `React`, `Redux`, `Lightroom`, `Server`).
 - **Changed:** Bumped all version strings and EXE filenames to `0.10.1`.
 

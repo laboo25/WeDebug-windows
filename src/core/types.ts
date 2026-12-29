@@ -209,6 +209,8 @@ export interface InspectionReport {
   assets: AssetEntry[];
   diagnostics: DiagnosticEntry[];
   htmlSnippet: string;
+  previewHtml?: string;
+  frameBlockedReason?: string;
   reactToolkit: ReactToolkitReport;
   reduxToolkit: ReduxToolkitReport;
   lightroomTools: LightroomToolsReport;

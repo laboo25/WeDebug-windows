@@ -11,7 +11,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
-const APP_VERSION = '0.10.1-beta';
+const APP_VERSION = '0.11.0-beta';
 const MAX_REDIRECTS = 5;
 const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
 const REQUEST_TIMEOUT_MS = 8000;
@@ -1108,6 +1108,38 @@ async function startServer() {
       const htmlSnippet = bodyText.split('\n').slice(0, 120).join('\n');
       const rawCookies = getSetCookies(response.headers);
 
+      const xfo = (headerMap.get('x-frame-options') || '').trim();
+      const cspHeader = (headerMap.get('content-security-policy') || '').trim();
+      const frameAncestorsMatch = cspHeader.match(/frame-ancestors\s+([^;]+)/i);
+      const frameBlockedReason = xfo
+        ? `Target sends X-Frame-Options: ${xfo}`
+        : frameAncestorsMatch && !frameAncestorsMatch[1].includes('*')
+          ? `Target sends CSP frame-ancestors: ${frameAncestorsMatch[1].trim()}`
+          : '';
+
+      let previewHtml = '';
+      if (isHtml && bodyText.trim()) {
+        const previewDom = cheerio.load(bodyText);
+        previewDom('script, noscript').remove();
+        previewDom('*').each((_, el) => {
+          if (el.type !== 'tag' || !el.attribs) return;
+          for (const attr of Object.keys(el.attribs)) {
+            if (/^on[a-z]+$/i.test(attr)) {
+              previewDom(el).removeAttr(attr);
+            }
+          }
+        });
+        if (previewDom('base[href]').length === 0) {
+          const safeBase = finalUrl.href.replace(/"/g, '&quot;');
+          if (previewDom('head').length > 0) {
+            previewDom('head').prepend(`<base href="${safeBase}" target="_blank">`);
+          } else {
+            previewDom('html').prepend(`<head><base href="${safeBase}" target="_blank"></head>`);
+          }
+        }
+        previewHtml = previewDom.html().slice(0, 180_000);
+      }
+
       const reactToolkit = analyzeReactToolkit($, isHtml ? bodyText : '');
       const reduxToolkit = analyzeReduxToolkit($, isHtml ? bodyText : '');
       const lightroomTools = analyzeLightroomTools($, finalUrl, isHtml ? bodyText : '');
@@ -1146,6 +1178,8 @@ async function startServer() {
         assets,
         diagnostics,
         htmlSnippet,
+        previewHtml,
+        frameBlockedReason,
         reactToolkit,
         reduxToolkit,
         lightroomTools,

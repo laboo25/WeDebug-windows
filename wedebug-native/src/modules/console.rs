@@ -21,7 +21,9 @@ impl DebugModule for ConsoleModule {
         let is_https = ctx.final_url.scheme() == "https";
         let mut mixed_count = 0usize;
         let mut missing_sri = 0usize;
+        let mut external_scripts = 0usize;
         let mut eval_hits = 0usize;
+        let mut console_errors = 0usize;
         let mut console_calls = 0usize;
         let mut inline_handlers = 0usize;
 
@@ -31,16 +33,21 @@ impl DebugModule for ConsoleModule {
                     mixed_count += 1;
                 }
                 let is_external = src.starts_with("https://") || src.starts_with("http://") || src.starts_with("//");
-                if is_external
-                    && !src.contains(ctx.final_url.host_str().unwrap_or(""))
-                    && script.value().attr("integrity").is_none()
-                {
-                    missing_sri += 1;
+                if is_external {
+                    external_scripts += 1;
+                    if !src.contains(ctx.final_url.host_str().unwrap_or(""))
+                        && script.value().attr("integrity").is_none()
+                    {
+                        missing_sri += 1;
+                    }
                 }
             } else {
                 let code = script.text().collect::<String>();
                 if code.contains("eval(") || code.contains("new Function(") {
                     eval_hits += 1;
+                }
+                if code.contains("console.error(") || code.contains("throw new Error(") {
+                    console_errors += 1;
                 }
                 if code.contains("console.log(")
                     || code.contains("console.warn(")
@@ -68,6 +75,14 @@ impl DebugModule for ConsoleModule {
                 code: "MIXED-SCRIPT".into(),
                 message: format!("{} script tag(s) load over http:// on an HTTPS page.", mixed_count),
                 detail: "Browsers block mixed active content in the console.".into(),
+            });
+        }
+        if console_errors > 0 {
+            entries.push(DiagnosticEntry {
+                severity: "warn".into(),
+                code: "ERROR-PATH".into(),
+                message: format!("{} inline script(s) contain console.error() or throw new Error().", console_errors),
+                detail: "Attach CDP to verify whether these trigger at runtime.".into(),
             });
         }
         if eval_hits > 0 {
@@ -99,7 +114,15 @@ impl DebugModule for ConsoleModule {
                 severity: "info".into(),
                 code: "CONSOLE-CALL".into(),
                 message: format!("{} inline script(s) contain console.log/warn/error calls.", console_calls),
-                detail: "Click Attach CDP in the toolbar to capture live output from Edge/Chrome.".into(),
+                detail: "Click Attach CDP in the Console header to capture live browser output.".into(),
+            });
+        }
+        if external_scripts > 0 {
+            entries.push(DiagnosticEntry {
+                severity: "info".into(),
+                code: "EXT-SCRIPTS".into(),
+                message: format!("{} external script(s) referenced by this page.", external_scripts),
+                detail: "Static scan cannot run external JS — attach CDP for live runtime console logs.".into(),
             });
         }
         if entries.is_empty() {

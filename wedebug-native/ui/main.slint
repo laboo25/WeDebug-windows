@@ -35,7 +35,7 @@ export {
 }
 
 export component MainWindow inherits Window {
-    title: "WeDebug — Website Debugger (v0.10.1-beta)";
+    title: "WeDebug — Website Debugger (v0.11.0-beta)";
     icon: @image-url("../assets/app-icon.svg");
     no-frame: true;
     min-width: 480px;
@@ -47,7 +47,7 @@ export component MainWindow inherits Window {
     property <bool> is-compact: root.width < Theme.bp-compact;
 
     // Version & active debugger tab state bridged from Rust
-    in property <string> app-version: "0.10.1-beta";
+    in property <string> app-version: "0.11.0-beta";
     in-out property <bool> is-maximized: false;
     in property <[BrowserTabItem]> browser-tabs: [];
     in property <[string]> recent-urls: [];
@@ -79,6 +79,13 @@ export component MainWindow inherits Window {
     in-out property <length> float-x: 42px;
     in-out property <length> float-y: 112px;
     in-out property <bool> float-collapsed: false;
+
+    // Web Preview state ("web" = live CDP screenshot / app window, "dom" = interactive DOM map)
+    in-out property <string> preview-mode: "web";
+    in-out property <bool> has-preview-image: false;
+    in property <image> preview-image;
+    in-out property <string> preview-note: "";
+    in-out property <bool> is-preview-busy: false;
 
     // Summary metrics for active tab
     in property <string> metric-status: "—";
@@ -140,6 +147,10 @@ export component MainWindow inherits Window {
     callback toggle-pick-mode();
     callback select-element(int, string, string);
     callback pick-element-cdp();
+    callback set-preview-mode(string);
+    callback capture-preview();
+    callback open-app-preview();
+    callback pick-preview-point(float, float);
 
     Rectangle {
         border-width: root.is-maximized ? 0px : 1px;
@@ -476,6 +487,28 @@ export component MainWindow inherits Window {
                         VerticalLayout {
                             alignment: center;
                             ActionButton {
+                                label: "Preview";
+                                icon-commands: RemixIcons.eye;
+                                height: 26px;
+                                min-width: 78px;
+                                primary: root.inspect-layout == "split" && root.preview-mode == "web";
+                                enabled: root.has-report;
+                                clicked => {
+                                    root.preview-mode = "web";
+                                    root.set-preview-mode("web");
+                                    if (root.inspect-layout != "split") {
+                                        root.set-inspect-layout("split");
+                                    }
+                                    if (root.cdp-status != "") {
+                                        root.capture-preview();
+                                    }
+                                }
+                            }
+                        }
+
+                        VerticalLayout {
+                            alignment: center;
+                            ActionButton {
                                 label: root.is-pick-mode ? "Picking" : "Pick";
                                 icon-commands: RemixIcons.cursor-select;
                                 height: 26px;
@@ -493,7 +526,7 @@ export component MainWindow inherits Window {
                                 icon-commands: RemixIcons.split;
                                 height: 26px;
                                 min-width: 62px;
-                                primary: root.inspect-layout == "split";
+                                primary: root.inspect-layout == "split" && root.preview-mode == "dom";
                                 enabled: root.has-report;
                                 clicked => {
                                     root.set-inspect-layout(root.inspect-layout == "split" ? "standard" : "split");
@@ -964,6 +997,16 @@ export component MainWindow inherits Window {
                                                 horizontal-stretch: 1;
                                                 overflow: elide;
                                             }
+
+                                            if node.text-preview != "": Text {
+                                                text: node.text-preview;
+                                                font-family: Theme.font-sans;
+                                                font-size: Theme.font-xs;
+                                                color: Theme.text-muted;
+                                                vertical-alignment: center;
+                                                max-width: 180px;
+                                                overflow: elide;
+                                            }
                                         }
 
                                         el-touch := TouchArea {
@@ -1412,7 +1455,7 @@ export component MainWindow inherits Window {
         }
     }
 
-    // Split Screen Interactive Preview Overlay (Docked Left Panel alongside DevTools)
+    // Split Screen Panel: Real Web Preview (CDP Screenshot + App Window) & Interactive DOM Map
     if root.has-report && root.inspect-layout == "split" && !root.is-compact: Rectangle {
         x: 1px;
         y: Theme.tabbar-height + Theme.navbar-height + Theme.devtabs-height + 2px;
@@ -1424,45 +1467,179 @@ export component MainWindow inherits Window {
 
         VerticalLayout {
             Rectangle {
-                height: 34px;
+                height: 36px;
                 background: Theme.bg-chrome;
 
                 HorizontalLayout {
                     padding-left: Theme.space-sm;
-                    padding-right: Theme.space-sm;
-                    spacing: Theme.space-xs;
-                    alignment: space-between;
+                    padding-right: Theme.space-xs;
+                    spacing: 4px;
 
-                    Text {
-                        text: root.is-pick-mode ? "Split Preview · Click any node to select" : "Split Preview · Interactive DOM Map";
-                        font-family: Theme.font-sans;
-                        font-size: Theme.font-xs;
-                        font-weight: 600;
-                        color: root.is-pick-mode ? Theme.status-info : Theme.text-primary;
-                        vertical-alignment: center;
-                        horizontal-stretch: 1;
-                        overflow: elide;
+                    ActionButton {
+                        label: "Web Preview";
+                        icon-commands: RemixIcons.eye;
+                        height: 24px;
+                        min-width: 96px;
+                        primary: root.preview-mode == "web";
+                        clicked => {
+                            root.preview-mode = "web";
+                            root.set-preview-mode("web");
+                        }
                     }
 
-                    VerticalLayout {
-                        alignment: center;
-                        ActionButton {
-                            label: "Close Split";
-                            height: 24px;
-                            min-width: 82px;
-                            clicked => { root.set-inspect-layout("standard"); }
+                    ActionButton {
+                        label: "DOM Map";
+                        height: 24px;
+                        min-width: 74px;
+                        primary: root.preview-mode == "dom";
+                        clicked => {
+                            root.preview-mode = "dom";
+                            root.set-preview-mode("dom");
                         }
+                    }
+
+                    Rectangle {
+                        horizontal-stretch: 1;
+                    }
+
+                    if root.preview-mode == "web": ActionButton {
+                        label: root.is-preview-busy ? "..." : "Refresh";
+                        height: 24px;
+                        min-width: 62px;
+                        enabled: !root.is-preview-busy;
+                        clicked => { root.capture-preview(); }
+                    }
+
+                    if root.preview-mode == "web": ActionButton {
+                        label: "App Win";
+                        icon-commands: RemixIcons.external-link;
+                        height: 24px;
+                        min-width: 74px;
+                        clicked => { root.open-app-preview(); }
+                    }
+
+                    ActionButton {
+                        label: "Close";
+                        height: 24px;
+                        min-width: 52px;
+                        clicked => { root.set-inspect-layout("standard"); }
                     }
                 }
             }
 
-            ScrollView {
+            // Web Preview Mode: Live CDP Screenshot (click to pick real element) + App Window launcher
+            if root.preview-mode == "web": VerticalLayout {
+                vertical-stretch: 1;
+                padding: Theme.space-sm;
+                spacing: Theme.space-xs;
+
+                if root.has-preview-image: Rectangle {
+                    vertical-stretch: 1;
+                    background: Theme.bg-canvas;
+                    border-width: 1px;
+                    border-color: Theme.border-subtle;
+                    border-radius: Theme.radius-sm;
+                    clip: true;
+
+                    Image {
+                        source: root.preview-image;
+                        width: parent.width;
+                        height: parent.height;
+                        image-fit: contain;
+                    }
+
+                    TouchArea {
+                        mouse-cursor: root.is-pick-mode ? crosshair : pointer;
+                        clicked => {
+                            if (self.width > 0px && self.height > 0px) {
+                                root.pick-preview-point(self.mouse-x / self.width, self.mouse-y / self.height);
+                            }
+                        }
+                    }
+                }
+
+                if !root.has-preview-image: Rectangle {
+                    vertical-stretch: 1;
+                    background: Theme.bg-canvas;
+                    border-width: 1px;
+                    border-color: Theme.border-subtle;
+                    border-radius: Theme.radius-md;
+
+                    VerticalLayout {
+                        alignment: center;
+                        padding: Theme.space-xl;
+                        spacing: Theme.space-md;
+
+                        Text {
+                            text: "Live Web Preview (0 MB Bundled Engine)";
+                            horizontal-alignment: center;
+                            font-family: Theme.font-sans;
+                            font-size: Theme.font-md;
+                            font-weight: 600;
+                            color: Theme.text-primary;
+                        }
+
+                        Text {
+                            text: root.preview-note != "" ? root.preview-note : "Open this URL in a clean system Edge/Chrome App Window (with CDP port " + root.cdp-port + ") or attach an active browser/mobile tab to stream its real screenshot & click elements directly.";
+                            horizontal-alignment: center;
+                            font-family: Theme.font-sans;
+                            font-size: Theme.font-sm;
+                            color: Theme.text-secondary;
+                            wrap: word-wrap;
+                        }
+
+                        HorizontalLayout {
+                            alignment: center;
+                            spacing: Theme.space-sm;
+
+                            ActionButton {
+                                label: "Open App Window";
+                                icon-commands: RemixIcons.external-link;
+                                height: 32px;
+                                min-width: 138px;
+                                primary: true;
+                                clicked => { root.open-app-preview(); }
+                            }
+
+                            ActionButton {
+                                label: root.is-preview-busy ? "Capturing..." : "Attach & Preview";
+                                icon-commands: RemixIcons.eye;
+                                height: 32px;
+                                min-width: 134px;
+                                enabled: !root.is-preview-busy;
+                                clicked => { root.capture-preview(); }
+                            }
+                        }
+
+                        ActionButton {
+                            label: "Switch to Interactive DOM Map";
+                            height: 28px;
+                            min-width: 190px;
+                            clicked => {
+                                root.preview-mode = "dom";
+                                root.set-preview-mode("dom");
+                            }
+                        }
+                    }
+                }
+
+                if root.has-preview-image: Text {
+                    text: root.preview-note != "" ? root.preview-note : "Click anywhere on the preview to pick that element in Elements.";
+                    font-family: Theme.font-mono;
+                    font-size: Theme.font-xs;
+                    color: Theme.text-muted;
+                    overflow: elide;
+                }
+            }
+
+            // DOM Map Mode: Real nested clickable element tree
+            if root.preview-mode == "dom": ScrollView {
                 VerticalLayout {
                     padding: Theme.space-sm;
                     spacing: 4px;
 
                     for node in root.element-nodes: Rectangle {
-                        min-height: 32px;
+                        min-height: 30px;
                         border-radius: Theme.radius-sm;
                         background: node.index == root.selected-element-index
                             ? Theme.bg-surface-alt
@@ -1491,6 +1668,16 @@ export component MainWindow inherits Window {
                                 color: Theme.text-muted;
                                 vertical-alignment: center;
                                 horizontal-stretch: 1;
+                                overflow: elide;
+                            }
+
+                            if node.text-preview != "": Text {
+                                text: node.text-preview;
+                                font-family: Theme.font-sans;
+                                font-size: Theme.font-xs;
+                                color: Theme.text-secondary;
+                                vertical-alignment: center;
+                                max-width: 120px;
                                 overflow: elide;
                             }
                         }

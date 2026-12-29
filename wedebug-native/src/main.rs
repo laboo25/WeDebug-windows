@@ -6,8 +6,7 @@ mod modules;
 mod registry;
 
 use std::sync::{Arc, Mutex};
-use slint::winit_030::{winit::window::ResizeDirection, WinitWindowAccessor};
-use slint::{ComponentHandle, Model, ModelRc, VecModel, Weak};
+use slint::{ComponentHandle, Image, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, VecModel, Weak};
 
 use app::inspector::run_inspection;
 use app::state::{
@@ -20,6 +19,61 @@ use modules::register_default_modules;
 use registry::ModuleRegistry;
 
 slint::include_modules!();
+
+#[cfg(windows)]
+mod native_frame {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    use slint::Window;
+
+    const WM_NCLBUTTONDOWN: u32 = 0x00A1;
+    pub const HTCAPTION: usize = 2;
+    pub const HTLEFT: usize = 10;
+    pub const HTRIGHT: usize = 11;
+    pub const HTTOP: usize = 12;
+    pub const HTTOPLEFT: usize = 13;
+    pub const HTTOPRIGHT: usize = 14;
+    pub const HTBOTTOM: usize = 15;
+    pub const HTBOTTOMLEFT: usize = 16;
+    pub const HTBOTTOMRIGHT: usize = 17;
+
+    #[link(name = "user32")]
+    extern "system" {
+        fn ReleaseCapture() -> i32;
+        fn SendMessageW(hwnd: isize, msg: u32, wparam: usize, lparam: isize) -> isize;
+    }
+
+    pub fn start_nc_action(window: &Window, hit_test: usize) {
+        let slint_handle = window.window_handle();
+        if let Ok(raw) = slint_handle.window_handle() {
+            if let RawWindowHandle::Win32(win32) = raw.as_raw() {
+                let hwnd = win32.hwnd.get();
+                // SAFETY: hwnd is a valid live Win32 window handle obtained from Slint
+                // during a user pointer-down interaction.
+                unsafe {
+                    ReleaseCapture();
+                    SendMessageW(hwnd, WM_NCLBUTTONDOWN, hit_test, 0);
+                }
+            }
+        }
+    }
+}
+
+#[cfg(not(windows))]
+mod native_frame {
+    use slint::Window;
+
+    pub const HTCAPTION: usize = 2;
+    pub const HTLEFT: usize = 10;
+    pub const HTRIGHT: usize = 11;
+    pub const HTTOP: usize = 12;
+    pub const HTTOPLEFT: usize = 13;
+    pub const HTTOPRIGHT: usize = 14;
+    pub const HTBOTTOM: usize = 15;
+    pub const HTBOTTOMLEFT: usize = 16;
+    pub const HTBOTTOMRIGHT: usize = 17;
+
+    pub fn start_nc_action(_window: &Window, _hit_test: usize) {}
+}
 
 fn trigger_inspection(
     ui_weak: Weak<MainWindow>,
@@ -354,6 +408,7 @@ async fn main() -> Result<(), slint::PlatformError> {
             ui.set_cdp_status(format!("Connecting to 127.0.0.1:{}...", port).into());
         }
         let win_cdp_done = win_cdp.clone();
+        let state_cdp_save = Arc::clone(&browser_state);
         tokio::spawn(async move {
             let outcome = cdp::attach_and_capture(port).await;
             let _ = slint::invoke_from_event_loop(move || {
@@ -361,6 +416,9 @@ async fn main() -> Result<(), slint::PlatformError> {
                     ui.set_is_cdp_busy(false);
                     match outcome {
                         Ok(snapshot) => {
+                            if let Ok(mut guard) = state_cdp_save.lock() {
+                                guard.active_cdp_ws_url = Some(snapshot.active_ws_url.clone());
+                            }
                             apply_cdp_snapshot(&ui, &snapshot);
                             ui.set_active_module("console".into());
                         }
@@ -381,7 +439,10 @@ async fn main() -> Result<(), slint::PlatformError> {
     window.on_detach_cdp(move || {
         if let Some(ui) = win_detach.upgrade() {
             ui.set_cdp_status("".into());
-            if let Ok(guard) = state_detach.lock() {
+            ui.set_has_preview_image(false);
+            ui.set_preview_note("".into());
+            if let Ok(mut guard) = state_detach.lock() {
+                guard.active_cdp_ws_url = None;
                 sync_browser_ui(&ui, &reg_detach, &guard);
             }
         }
@@ -397,6 +458,7 @@ async fn main() -> Result<(), slint::PlatformError> {
 
     // Evaluate JS expression directly on attached local loopback CDP tab
     let win_eval = window.as_weak();
+    let state_eval = Arc::clone(&browser_state);
     window.on_eval_cdp(move |raw_expr| {
         let expr = raw_expr.to_string();
         let port_raw = win_eval
@@ -412,6 +474,10 @@ async fn main() -> Result<(), slint::PlatformError> {
                 return;
             }
         };
+        let active_ws = state_eval
+            .lock()
+            .ok()
+            .and_then(|g| g.active_cdp_ws_url.clone());
 
         if let Some(ui) = win_eval.upgrade() {
             ui.set_is_eval_busy(true);
@@ -419,7 +485,7 @@ async fn main() -> Result<(), slint::PlatformError> {
         }
         let win_eval_done = win_eval.clone();
         tokio::spawn(async move {
-            let outcome = cdp::evaluate_expression(port, &expr).await;
+            let outcome = cdp::evaluate_expression(port, active_ws.as_deref(), &expr).await;
             let _ = slint::invoke_from_event_loop(move || {
                 if let Some(ui) = win_eval_done.upgrade() {
                     ui.set_is_eval_busy(false);
@@ -450,14 +516,12 @@ async fn main() -> Result<(), slint::PlatformError> {
         });
     });
 
-    // Custom frameless titlebar controls (native OS drag/resize via winit + Slint Window API)
+    // Custom frameless titlebar controls (smooth native Win32 drag & 8-edge resize)
     let win_drag = window.as_weak();
     window.on_start_drag_window(move || {
         if let Some(ui) = win_drag.upgrade() {
             if !ui.window().is_maximized() {
-                ui.window().with_winit_window(|winit_win| {
-                    let _ = winit_win.drag_window();
-                });
+                native_frame::start_nc_action(ui.window(), native_frame::HTCAPTION);
             }
         }
     });
@@ -468,20 +532,18 @@ async fn main() -> Result<(), slint::PlatformError> {
             if ui.window().is_maximized() {
                 return;
             }
-            let direction = match dir.as_str() {
-                "n" => ResizeDirection::North,
-                "s" => ResizeDirection::South,
-                "e" => ResizeDirection::East,
-                "w" => ResizeDirection::West,
-                "ne" => ResizeDirection::NorthEast,
-                "nw" => ResizeDirection::NorthWest,
-                "se" => ResizeDirection::SouthEast,
-                "sw" => ResizeDirection::SouthWest,
+            let hit = match dir.as_str() {
+                "n" => native_frame::HTTOP,
+                "s" => native_frame::HTBOTTOM,
+                "e" => native_frame::HTRIGHT,
+                "w" => native_frame::HTLEFT,
+                "ne" => native_frame::HTTOPRIGHT,
+                "nw" => native_frame::HTTOPLEFT,
+                "se" => native_frame::HTBOTTOMRIGHT,
+                "sw" => native_frame::HTBOTTOMLEFT,
                 _ => return,
             };
-            ui.window().with_winit_window(|winit_win| {
-                let _ = winit_win.drag_resize_window(direction);
-            });
+            native_frame::start_nc_action(ui.window(), hit);
         }
     });
 
@@ -575,6 +637,7 @@ async fn main() -> Result<(), slint::PlatformError> {
             ui.set_cdp_status(format!("Attaching to {}...", t).into());
         }
         let win_done = win_attach_one.clone();
+        let state_attach_save = Arc::clone(&browser_state);
         tokio::spawn(async move {
             let outcome = cdp::attach_target_by_ws(&ws, &t, &u).await;
             let _ = slint::invoke_from_event_loop(move || {
@@ -582,6 +645,9 @@ async fn main() -> Result<(), slint::PlatformError> {
                     ui.set_is_cdp_busy(false);
                     match outcome {
                         Ok(snapshot) => {
+                            if let Ok(mut guard) = state_attach_save.lock() {
+                                guard.active_cdp_ws_url = Some(snapshot.active_ws_url.clone());
+                            }
                             apply_cdp_snapshot(&ui, &snapshot);
                             ui.set_active_module("console".into());
                         }
@@ -672,6 +738,7 @@ async fn main() -> Result<(), slint::PlatformError> {
 
     // Trigger real browser/mobile WebView click-to-select via CDP Overlay.setInspectMode
     let win_cdp_pick = window.as_weak();
+    let state_cdp_pick = Arc::clone(&browser_state);
     window.on_pick_element_cdp(move || {
         let port_raw = win_cdp_pick
             .upgrade()
@@ -686,6 +753,10 @@ async fn main() -> Result<(), slint::PlatformError> {
                 return;
             }
         };
+        let active_ws = state_cdp_pick
+            .lock()
+            .ok()
+            .and_then(|g| g.active_cdp_ws_url.clone());
 
         if let Some(ui) = win_cdp_pick.upgrade() {
             ui.set_is_cdp_pick_busy(true);
@@ -694,7 +765,7 @@ async fn main() -> Result<(), slint::PlatformError> {
         }
         let win_done = win_cdp_pick.clone();
         tokio::spawn(async move {
-            let outcome = cdp::pick_element_via_cdp(port).await;
+            let outcome = cdp::pick_element_via_cdp(port, active_ws.as_deref()).await;
             let _ = slint::invoke_from_event_loop(move || {
                 if let Some(ui) = win_done.upgrade() {
                     ui.set_is_cdp_pick_busy(false);
@@ -708,6 +779,148 @@ async fn main() -> Result<(), slint::PlatformError> {
                         }
                         Err(err) => {
                             ui.set_error_message(err.into());
+                        }
+                    }
+                }
+            });
+        });
+    });
+
+    // Web Preview Mode switcher ("web" | "dom")
+    let win_pm = window.as_weak();
+    window.on_set_preview_mode(move |mode| {
+        if let Some(ui) = win_pm.upgrade() {
+            ui.set_preview_mode(mode);
+        }
+    });
+
+    // Capture live PNG Web Preview screenshot over loopback CDP
+    let win_shot = window.as_weak();
+    let state_shot = Arc::clone(&browser_state);
+    window.on_capture_preview(move || {
+        let port_raw = win_shot
+            .upgrade()
+            .map(|ui| ui.get_cdp_port().to_string())
+            .unwrap_or_else(|| cdp::DEFAULT_CDP_PORT.to_string());
+        let port = match cdp::parse_port(&port_raw) {
+            Ok(p) => p,
+            Err(err) => {
+                if let Some(ui) = win_shot.upgrade() {
+                    ui.set_error_message(err.into());
+                }
+                return;
+            }
+        };
+        let active_ws = state_shot
+            .lock()
+            .ok()
+            .and_then(|g| g.active_cdp_ws_url.clone());
+
+        if let Some(ui) = win_shot.upgrade() {
+            ui.set_is_preview_busy(true);
+            ui.set_error_message("".into());
+            ui.set_preview_note(format!("Capturing live preview from 127.0.0.1:{}...", port).into());
+        }
+
+        let win_shot_done = win_shot.clone();
+        tokio::spawn(async move {
+            let outcome = cdp::capture_screenshot_via_cdp(port, active_ws.as_deref()).await;
+            let _ = slint::invoke_from_event_loop(move || {
+                if let Some(ui) = win_shot_done.upgrade() {
+                    ui.set_is_preview_busy(false);
+                    match outcome {
+                        Ok(shot) => {
+                            let buf = SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(
+                                &shot.rgba,
+                                shot.width,
+                                shot.height,
+                            );
+                            ui.set_preview_image(Image::from_rgba8(buf));
+                            ui.set_has_preview_image(true);
+                            ui.set_preview_note(
+                                format!(
+                                    "{}×{} · {} — Click preview to pick element",
+                                    shot.viewport_width as i32,
+                                    shot.viewport_height as i32,
+                                    shot.target_url
+                                )
+                                .into(),
+                            );
+                        }
+                        Err(err) => {
+                            ui.set_preview_note(err.clone().into());
+                            ui.set_error_message(err.into());
+                        }
+                    }
+                }
+            });
+        });
+    });
+
+    // Launch real system Edge/Chrome/Brave clean App Window with CDP enabled
+    let win_app_win = window.as_weak();
+    window.on_open_app_preview(move || {
+        let Some(ui) = win_app_win.upgrade() else { return };
+        let url_raw = if !ui.get_final_url().is_empty() {
+            ui.get_final_url().to_string()
+        } else {
+            ui.get_target_url().to_string()
+        };
+        let port = match cdp::parse_port(&ui.get_cdp_port().to_string()) {
+            Ok(p) => p,
+            Err(err) => {
+                ui.set_error_message(err.into());
+                return;
+            }
+        };
+        match cdp::launch_app_preview_window(&url_raw, port) {
+            Ok(msg) => {
+                ui.set_preview_note(msg.into());
+                ui.set_error_message("".into());
+            }
+            Err(err) => {
+                ui.set_error_message(err.into());
+            }
+        }
+    });
+
+    // Click directly on the Web Preview screenshot to pick the real DOM element via CDP
+    let win_pt = window.as_weak();
+    let state_pt = Arc::clone(&browser_state);
+    window.on_pick_preview_point(move |nx, ny| {
+        let port_raw = win_pt
+            .upgrade()
+            .map(|ui| ui.get_cdp_port().to_string())
+            .unwrap_or_else(|| cdp::DEFAULT_CDP_PORT.to_string());
+        let port = match cdp::parse_port(&port_raw) {
+            Ok(p) => p,
+            Err(err) => {
+                if let Some(ui) = win_pt.upgrade() {
+                    ui.set_error_message(err.into());
+                }
+                return;
+            }
+        };
+        let active_ws = state_pt
+            .lock()
+            .ok()
+            .and_then(|g| g.active_cdp_ws_url.clone());
+
+        let win_pt_done = win_pt.clone();
+        tokio::spawn(async move {
+            let outcome = cdp::pick_element_at_point_via_cdp(port, active_ws.as_deref(), nx, ny).await;
+            let _ = slint::invoke_from_event_loop(move || {
+                if let Some(ui) = win_pt_done.upgrade() {
+                    match outcome {
+                        Ok(picked) => {
+                            ui.set_selected_element_index(0);
+                            ui.set_selected_element_selector(picked.key.clone().into());
+                            ui.set_selected_element_detail(picked.value.clone().into());
+                            ui.set_preview_note(format!("Picked: {}", picked.key).into());
+                            ui.set_active_module("elements".into());
+                        }
+                        Err(err) => {
+                            ui.set_preview_note(err.into());
                         }
                     }
                 }

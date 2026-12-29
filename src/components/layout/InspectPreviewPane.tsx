@@ -4,7 +4,7 @@ import type { ElementNodeEntry, InspectionReport } from '../../core/types';
 import { Icon } from '../ui';
 
 type PreviewViewport = 'desktop' | 'tablet' | 'mobile';
-type PreviewSource = 'interactive' | 'sandbox';
+type PreviewSource = 'web' | 'live' | 'dom';
 
 interface TreeNode {
   node: ElementNodeEntry;
@@ -74,7 +74,7 @@ export function InspectPreviewPane({
   onSelectElement,
 }: InspectPreviewPaneProps) {
   const [viewport, setViewport] = useState<PreviewViewport>('desktop');
-  const [source, setSource] = useState<PreviewSource>('interactive');
+  const [source, setSource] = useState<PreviewSource>(() => (report.previewHtml || report.htmlSnippet ? 'web' : 'dom'));
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
 
   const nestedTree = useMemo(() => buildNestedTree(report.elementsTree), [report.elementsTree]);
@@ -223,29 +223,36 @@ export function InspectPreviewPane({
           </button>
 
           <div className="flex items-center rounded-[var(--wd-radius-sm)] bg-[var(--wd-bg-surface-alt)] p-0.5 text-[11px]">
-            <button
-              type="button"
-              onClick={() => setSource('interactive')}
-              className={`wd-focus rounded-[4px] px-2 py-1 font-medium transition-colors ${
-                source === 'interactive'
-                  ? 'bg-[var(--wd-bg-surface)] text-[var(--wd-text-primary)]'
-                  : 'text-[var(--wd-text-secondary)] hover:text-[var(--wd-text-primary)]'
-              }`}
-            >
-              Interactive
-            </button>
-            <button
-              type="button"
-              onClick={() => setSource('sandbox')}
-              className={`wd-focus rounded-[4px] px-2 py-1 font-medium transition-colors ${
-                source === 'sandbox'
-                  ? 'bg-[var(--wd-bg-surface)] text-[var(--wd-text-primary)]'
-                  : 'text-[var(--wd-text-secondary)] hover:text-[var(--wd-text-primary)]'
-              }`}
-            >
-              Sandboxed HTML
-            </button>
+            {([
+              { id: 'web', label: 'Web Preview' },
+              { id: 'live', label: 'Live Site' },
+              { id: 'dom', label: 'DOM Map' },
+            ] as const).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setSource(opt.id)}
+                className={`wd-focus rounded-[4px] px-2 py-1 font-medium transition-colors ${
+                  source === opt.id
+                    ? 'bg-[var(--wd-bg-surface)] text-[var(--wd-text-primary)]'
+                    : 'text-[var(--wd-text-secondary)] hover:text-[var(--wd-text-primary)]'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
           </div>
+
+          <a
+            href={report.finalUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Open live website in a new browser tab"
+            className="wd-focus inline-flex h-[28px] items-center gap-1 rounded-[var(--wd-radius-sm)] border border-[var(--wd-border-subtle)] bg-[var(--wd-bg-surface-alt)] px-2 text-[11px] font-medium text-[var(--wd-text-secondary)] transition-colors hover:bg-[var(--wd-bg-hover)] hover:text-[var(--wd-text-primary)]"
+          >
+            <Icon name="globe" size="xs" />
+            <span className="hidden sm:inline">Open</span>
+          </a>
         </div>
 
         <div className="flex items-center gap-1">
@@ -289,7 +296,7 @@ export function InspectPreviewPane({
               </span>
             </div>
 
-            {source === 'interactive' ? (
+            {source === 'dom' ? (
               nestedTree.length === 0 ? (
                 <p className="p-8 text-center text-[12.5px] text-[var(--wd-text-muted)]">
                   No parsed HTML elements available for interactive picking.
@@ -299,13 +306,42 @@ export function InspectPreviewPane({
                   {nestedTree.map(renderVisualNode)}
                 </div>
               )
-            ) : (
+            ) : source === 'web' ? (
               <iframe
-                title={`Sandboxed preview of ${report.finalUrl}`}
+                title={`Web preview of ${report.finalUrl}`}
                 sandbox=""
-                srcDoc={report.htmlSnippet || '<p style="font-family:sans-serif;padding:16px">Empty HTML response.</p>'}
-                className="h-[520px] w-full bg-white"
+                srcDoc={
+                  report.previewHtml ||
+                  report.htmlSnippet ||
+                  '<p style="font-family:sans-serif;padding:16px">Empty HTML response.</p>'
+                }
+                className="h-[560px] w-full bg-white"
               />
+            ) : (
+              <div className="flex flex-col">
+                {report.frameBlockedReason && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--wd-border-subtle)] bg-[var(--wd-status-warn)]/10 px-3 py-2 text-[11.5px] text-[var(--wd-text-primary)]">
+                    <span>
+                      {report.frameBlockedReason}. Switch to <strong>Web Preview</strong> or open externally if blank.
+                    </span>
+                    <a
+                      href={report.finalUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-semibold underline underline-offset-2"
+                    >
+                      Open site
+                    </a>
+                  </div>
+                )}
+                <iframe
+                  title={`Live site preview of ${report.finalUrl}`}
+                  src={report.finalUrl}
+                  sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+                  referrerPolicy="no-referrer"
+                  className="h-[560px] w-full bg-white"
+                />
+              </div>
             )}
           </div>
         </div>
@@ -324,13 +360,17 @@ export function InspectPreviewPane({
               : activeSelected
                 ? `${buildSelectorPath(report.elementsTree, activeSelected.index)} (depth ${activeSelected.node.depth})`
                 : isPickMode
-                  ? 'Move over any block and click to inspect in Elements'
+                  ? 'Switch to DOM Map to click & inspect elements'
                   : `${report.elementsTree.length} selectable nodes · Alt+I to pick`}
           </span>
         </div>
 
         <span className="shrink-0 text-[var(--wd-text-muted)]">
-          {source === 'sandbox' ? 'Scripts disabled' : 'Zero-JS safe canvas'}
+          {source === 'web'
+            ? 'Safe sandboxed HTML'
+            : source === 'live'
+              ? 'Live remote iframe'
+              : 'Zero-JS DOM canvas'}
         </span>
       </div>
     </div>

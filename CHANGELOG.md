@@ -5,6 +5,32 @@ Every project update must add or update its corresponding entry in this file and
 
 ---
 
+## `0.11.0-beta` — Web Preview, Accurate Elements/Console/Storage & Slint 1.9 Build Fix
+**Type:** New Feature & Bug Fix  
+**Release Files:** `WeDebug-v0.11.0-setup-x64.exe` · `WeDebug-v0.11.0-portable-x64.exe`
+
+### Fixed
+- **Windows Cargo Build Failure on Slint 1.9 (`wedebug-native/Cargo.toml`, `src/main.rs`)**: Removed the invalid `unstable-winit-030` feature (not available in Slint 1.9.x) and switched to stable **`raw-window-handle-06`** + `raw-window-handle = "0.6"` with direct Win32 `user32.dll` **`ReleaseCapture` / `SendMessageW`** (`HTCAPTION` and 8-edge `HTLEFT`/`HTRIGHT`/`HTTOP`/`HTBOTTOM` resize constants) — smooth native drag, Aero Snap, and 8-direction resize with zero extra heavy crates.
+- **Accurate `Elements` Tree (`wedebug-native/src/modules/dom_inspector.rs`, `src/app/state.rs`, `src/core/cdp.rs`)**: Replaced flat landmark-only listing with a real recursive DOM walker (`html` down to depth 8, up to 220 nodes; CDP `DOM.getDocument` raised from depth 4 → 10, up to 300 nodes, skipping `#text`/`#comment` noise). Now accurately parses `id`, `class`, key attributes, short `text_preview`, real nesting depth, and CSS selector (`tag#id` / `tag.class`).
+- **Accurate `Storage` & `Console` (`wedebug-native/src/core/cdp.rs`, `src/modules/storage.rs`, `src/modules/console.rs`)**:
+  - Wrapped `window.localStorage` / `window.sessionStorage` / `document.cookie` reads in independent `try/catch` blocks inside CDP `storage_expr` so restricted frames no longer wipe out `IndexedDB`/`Cache Storage`/`Service Workers`.
+  - Added `Network.getCookies` URL fallback and tracked **`active_cdp_ws_url`** so `eval_cdp`, `pick_element_cdp`, screenshots, and coordinate picks always hit the exact attached browser/mobile tab.
+  - Added literal `localStorage`/`sessionStorage` key extraction in static `storage.rs` and external script / `console.error` / `throw new Error` checks in static `console.rs`.
+
+### Added
+- **Native Web Preview Options (`wedebug-native/ui/main.slint`, `src/core/cdp.rs`, `src/main.rs`, `Cargo.toml`)**:
+  - Added a dedicated **`Preview`** button on the DevTools strip and upgraded the Split panel with **`Web Preview` | `DOM Map`** tabs.
+  - **Live CDP Screenshot Preview**: Uses `Page.captureScreenshot` (decoded via lightweight pure-Rust `base64` + PNG-only `image` crate, **0 MB bundled browser engine**) rendered directly in Slint with **`Refresh`** and **click-to-pick** (`DOM.getNodeForLocation` + `DOM.describeNode` selects the exact real webpage element in `Elements`).
+  - **Open App Window**: Launches the user's already-installed free system Edge/Chrome/Brave in clean chromeless `--app=<url> --remote-debugging-port=<port>` mode (direct `Command::new`, no shell).
+- **Simulator Web Preview Options (`server.ts`, `InspectPreviewPane.tsx`, `BrowserChrome.tsx`)**:
+  - Generated full safe `previewHtml` (up to 180 KB, scripts & `on*=` stripped, `<base href>` injected so real CSS/images render cleanly) plus `frameBlockedReason` (`X-Frame-Options` / CSP `frame-ancestors` detection).
+  - Upgraded preview toolbar to **`Web Preview`**, **`Live Site`**, **`DOM Map`**, and **`Open`** external tab link, and labeled the toolbar switcher **`DevTools` / `Preview` / `Float`**.
+
+### Changed
+- Synced version **`0.11.0-beta`** across `package.json`, `index.html`, `server.ts`, `src/core/version.ts`, `wedebug-native/Cargo.toml`, `wedebug-native/ui/main.slint`, `wedebug-native/installer/wedebug.iss`, `wedebug-native/README.md`, `src/modules/ProjectModule.tsx`, and `beta-version.md`.
+
+---
+
 ## `0.10.1-beta` — Native Titlebar Controls, Smooth Drag/Resize & Toolbar Polish
 **Type:** Bug Fix & UI Polish  
 **Release Files:** `WeDebug-v0.10.1-setup-x64.exe` · `WeDebug-v0.10.1-portable-x64.exe`

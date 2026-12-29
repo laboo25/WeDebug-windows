@@ -3,7 +3,7 @@ export { Button } from './Button';
 export { CodeViewer } from './CodeViewer';
 export { EmptyState } from './EmptyState';
 export { FilterTabs } from './FilterTabs';
-export { Icon } from './Icon';
+export { Icon, type IconName } from './Icon';
 export { KeyValueList } from './KeyValueList';
 export { MetricStrip } from './MetricStrip';
 export { PanelHeader } from './PanelHeader';

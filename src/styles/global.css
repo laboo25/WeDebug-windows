@@ -1,135 +1,122 @@
 /* WeDebug Global Styling System — Single Source of Truth
  * Mirrors wedebug-native/ui/styles/global.slint.
- * Minimal, quiet zinc-neutral workbench tokens designed for high legibility
- * and effortless customization from a single file.
+ * Modern, minimal, macOS-inspired flat design with Windows window controls.
  */
 
 :root {
-  /* Light Theme — Crisp Architectural Neutral */
-  --wd-bg-canvas: #fafafb;
-  --wd-bg-chrome: #ebedf0;
-  --wd-bg-surface: #ffffff;
-  --wd-bg-surface-alt: #f2f3f5;
-  --wd-bg-omnibox: #f1f3f6;
-  --wd-bg-hover: #e5e7eb;
-  --wd-border-subtle: #e2e4e9;
-  --wd-border-strong: #c9cdd6;
+  /* Light Theme Tokens (from Design Specification) */
+  --bg: #ffffff;
+  --side: #ececee;
+  --bar: #f7f7f8;
+  --text: #1d1d1f;
+  --muted: #5f5f64;
+  --line: #d9d9dc;
+  --fill: #e9e9ec;
+  --raised: #ffffff;
+  --sel: #d6d6da;
 
-  /* Typography Ink (WCAG AA compliant) */
-  --wd-text-primary: #111114;
-  --wd-text-secondary: #52525b;
-  --wd-text-muted: #71717a;
+  /* Fixed Brand & Semantic Accents */
+  --primary: #0066d6;
+  --primary-hover: #0058b8;
+  --accent: #0a84ff;
+  --danger: #c42b1c;
 
-  /* Restrained Accent (focused on primary actions & active indicators) */
-  --wd-accent: #18181b;
-  --wd-accent-hover: #27272a;
-  --wd-accent-soft: #f1f1f4;
-  --wd-accent-text: #fafafa;
+  /* Compatibility Aliases used across all reusable modules */
+  --wd-bg-canvas: var(--bg);
+  --wd-bg-chrome: var(--bar);
+  --wd-bg-side: var(--side);
+  --wd-bg-surface: var(--bg);
+  --wd-bg-surface-alt: var(--fill);
+  --wd-bg-omnibox: var(--fill);
+  --wd-bg-hover: rgba(128, 128, 128, 0.16);
+  --wd-bg-win-hover: rgba(128, 128, 128, 0.22);
+  --wd-bg-sel: var(--sel);
+  --wd-bg-raised: var(--raised);
+  --wd-border-subtle: var(--line);
+  --wd-border-strong: #c5c5ca;
 
-  /* Quiet Semantic Status Colors (always paired with text + icon) */
+  /* Ink */
+  --wd-text-primary: var(--text);
+  --wd-text-secondary: var(--muted);
+  --wd-text-muted: var(--muted);
+
+  /* Accent */
+  --wd-accent: var(--primary);
+  --wd-accent-hover: var(--primary-hover);
+  --wd-accent-blue: var(--accent);
+  --wd-accent-soft: rgba(10, 132, 255, 0.12);
+  --wd-accent-text: #ffffff;
+  --wd-danger: var(--danger);
+
+  /* Quiet Semantic Status Colors */
   --wd-status-ok: #15803d;
   --wd-status-warn: #b45309;
-  --wd-status-error: #b91c1c;
-  --wd-status-info: #0369a1;
+  --wd-status-error: #c42b1c;
+  --wd-status-info: #0066d6;
 
-  /* Centralized Layout & Browser Chrome Dimensions */
-  --wd-sidebar-width: 224px;
-  --wd-topbar-height: 56px;
-  --wd-tabbar-height: 38px;
+  /* Layout Dimensions */
+  --wd-sidebar-width: 220px;
+  --wd-brand-height: 48px;
+  --wd-titlebar-height: 40px;
+  --wd-toolbar-height: 44px;
+  --wd-tabbar-height: 40px;
   --wd-navbar-height: 44px;
-  --wd-devtabs-height: 38px;
-  --wd-control-height: 32px;
-  --wd-radius-sm: 5px;
-  --wd-radius-md: 8px;
-  --wd-radius-lg: 10px;
-  --wd-radius-omnibox: 9999px;
-  --wd-transition-fast: 150ms cubic-bezier(0.16, 1, 0.3, 1);
+  --wd-devtabs-height: 36px;
+  --wd-control-height: 30px;
+  --wd-radius-sm: 6px;
+  --wd-radius-md: 7px;
+  --wd-radius-lg: 8px;
+  --wd-radius-omnibox: 8px;
+  --wd-transition-fast: 120ms ease;
 
-  /* Typography (2+1 rule: Plus Jakarta Sans + JetBrains Mono) */
-  --wd-font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  /* Typography Stack */
+  --wd-font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
   --wd-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 .dark {
-  /* Dark Theme — Quiet Graphite Neutral */
-  --wd-bg-canvas: #0d0d10;
-  --wd-bg-chrome: #09090b;
-  --wd-bg-surface: #16161b;
-  --wd-bg-surface-alt: #1d1d24;
-  --wd-bg-omnibox: #0f0f13;
-  --wd-bg-hover: #24242c;
-  --wd-border-subtle: #262630;
-  --wd-border-strong: #363644;
+  /* Dark Theme Tokens (from Design Specification) */
+  --bg: #1e1e20;
+  --side: #29292c;
+  --bar: #252528;
+  --text: #f2f2f4;
+  --muted: #a1a1a8;
+  --line: #3a3a3e;
+  --fill: #353539;
+  --raised: #4a4a50;
+  --sel: #434348;
 
-  /* Typography Ink */
-  --wd-text-primary: #f4f4f6;
-  --wd-text-secondary: #a1a1aa;
-  --wd-text-muted: #7a7a85;
-
-  /* Restrained Primary Accent */
-  --wd-accent: #f4f4f6;
-  --wd-accent-hover: #e4e4e7;
-  --wd-accent-soft: #1a1a21;
-  --wd-accent-text: #0b0b0e;
+  --wd-border-strong: #4e4e55;
+  --wd-bg-hover: rgba(255, 255, 255, 0.08);
+  --wd-accent-soft: rgba(10, 132, 255, 0.16);
 
   /* Quiet Semantic Status Colors */
   --wd-status-ok: #4ade80;
   --wd-status-warn: #fbbf24;
   --wd-status-error: #f87171;
-  --wd-status-info: #38bdf8;
+  --wd-status-info: #0a84ff;
 }
 
 /* Optional accent presets driven cleanly by centralized variables */
 [data-accent="cobalt"] {
-  --wd-accent: #2563eb;
-  --wd-accent-hover: #1d4ed8;
-  --wd-accent-soft: #eff6ff;
-  --wd-accent-text: #ffffff;
+  --primary: #0066d6;
+  --primary-hover: #0058b8;
+  --accent: #0a84ff;
 }
-.dark[data-accent="cobalt"] {
-  --wd-accent: #3b82f6;
-  --wd-accent-hover: #60a5fa;
-  --wd-accent-soft: #161f33;
-  --wd-accent-text: #ffffff;
-}
-
 [data-accent="emerald"] {
-  --wd-accent: #059669;
-  --wd-accent-hover: #047857;
-  --wd-accent-soft: #ecfdf5;
-  --wd-accent-text: #ffffff;
+  --primary: #059669;
+  --primary-hover: #047857;
+  --accent: #10b981;
 }
-.dark[data-accent="emerald"] {
-  --wd-accent: #10b981;
-  --wd-accent-hover: #34d399;
-  --wd-accent-soft: #0f241c;
-  --wd-accent-text: #052e16;
-}
-
 [data-accent="amber"] {
-  --wd-accent: #d97706;
-  --wd-accent-hover: #b45309;
-  --wd-accent-soft: #fffbeb;
-  --wd-accent-text: #ffffff;
+  --primary: #d97706;
+  --primary-hover: #b45309;
+  --accent: #f59e0b;
 }
-.dark[data-accent="amber"] {
-  --wd-accent: #f59e0b;
-  --wd-accent-hover: #fbbf24;
-  --wd-accent-soft: #261b0b;
-  --wd-accent-text: #1c1204;
-}
-
 [data-accent="slate"] {
-  --wd-accent: #18181b;
-  --wd-accent-hover: #27272a;
-  --wd-accent-soft: #f1f1f4;
-  --wd-accent-text: #fafafa;
-}
-.dark[data-accent="slate"] {
-  --wd-accent: #f4f4f6;
-  --wd-accent-hover: #e4e4e7;
-  --wd-accent-soft: #1a1a21;
-  --wd-accent-text: #0b0b0e;
+  --primary: #3f3f46;
+  --primary-hover: #27272a;
+  --accent: #71717a;
 }
 
 *,
@@ -143,15 +130,12 @@ body,
 #root {
   height: 100%;
   margin: 0;
-  background-color: var(--wd-bg-canvas);
-  color: var(--wd-text-primary);
+  background-color: var(--bg);
+  color: var(--text);
   font-family: var(--wd-font-sans);
+  font-size: 13px;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-}
-
-.dark body {
-  letter-spacing: 0.004em;
 }
 
 .wd-mono {
@@ -164,11 +148,41 @@ body,
 }
 
 .wd-focus:focus-visible {
-  outline: 2px solid var(--wd-accent);
-  outline-offset: 2px;
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 
-/* Minimal scrollbar aligned with centralized variables */
+.wd-focus-inset:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.wd-btn-hover:hover:not(:disabled) {
+  filter: brightness(1.12);
+}
+
+.dark .wd-btn-hover:hover:not(:disabled) {
+  filter: brightness(1.15);
+}
+
+/* Floating dock elevation — the single permitted shadow per Design Spec */
+.wd-dock-shadow {
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+}
+
+.wd-dock-tooltip {
+  background-color: #111113;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.25;
+  padding: 4px 9px;
+  border-radius: 6px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* Minimal scrollbar aligned with centralized hairline tokens */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -181,7 +195,7 @@ body,
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background-color: var(--wd-text-muted);
+  background-color: var(--muted);
 }
 
 @keyframes wd-progress {

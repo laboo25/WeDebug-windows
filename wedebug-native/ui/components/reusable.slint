@@ -1,7 +1,7 @@
 import { Theme } from "../styles/global.slint";
 import { RemixIcons } from "../styles/icons.slint";
 
-// Reusable Remix Icon renderer (24x24 viewBox)
+// Reusable Remix Icon renderer (24x24 viewBox, outline vector path)
 export component RemixIcon inherits Path {
     in property <string> icon-commands;
     in property <color> tint: Theme.text-primary;
@@ -17,25 +17,29 @@ export component RemixIcon inherits Path {
     fill: root.tint;
 }
 
-// Reusable primary / secondary action button
+// Reusable flat rounded button matching Design Spec (30px standard, 6-8px radius)
 export component ActionButton inherits Rectangle {
     in property <string> label;
     in property <string> icon-commands: "";
     in property <bool> primary: false;
+    in property <bool> raised: false;
     in property <bool> enabled: true;
+    in property <length> corner-radius: Theme.radius-sm;
     callback clicked();
 
-    height: 32px;
-    min-width: 72px;
-    border-radius: Theme.radius-md;
+    height: Theme.control-height;
+    min-width: 60px;
+    border-radius: root.corner-radius;
     background: !enabled
-        ? Theme.bg-surface-alt
+        ? Theme.bg-fill
         : primary
-            ? (touch.pressed ? Theme.accent-hover : (touch.has-hover ? Theme.accent-hover : Theme.accent))
-            : (touch.has-hover ? Theme.bg-hover : Theme.bg-surface-alt);
-    border-width: (!enabled || !primary) ? 1px : 0px;
-    border-color: Theme.border-subtle;
-    opacity: enabled ? 1.0 : 0.72;
+            ? (touch.pressed || touch.has-hover ? Theme.accent-hover : Theme.accent)
+            : raised
+                ? (touch.has-hover ? Theme.bg-hover : Theme.bg-raised)
+                : (touch.has-hover ? Theme.bg-sel : Theme.bg-fill);
+    border-width: (raised && !primary) ? 1px : 0px;
+    border-color: Theme.border-line;
+    opacity: enabled ? 1.0 : 0.48;
     animate background { duration: 100ms; }
 
     HorizontalLayout {
@@ -48,7 +52,7 @@ export component ActionButton inherits Rectangle {
             alignment: center;
             RemixIcon {
                 icon-commands: root.icon-commands;
-                icon-size: 13px;
+                icon-size: 14px;
                 tint: !enabled
                     ? Theme.text-muted
                     : (primary ? Theme.accent-text : Theme.text-primary);
@@ -59,7 +63,7 @@ export component ActionButton inherits Rectangle {
             text: root.label;
             font-family: Theme.font-sans;
             font-size: Theme.font-sm;
-            font-weight: 600;
+            font-weight: primary ? 600 : 500;
             color: !enabled
                 ? Theme.text-muted
                 : (primary ? Theme.accent-text : Theme.text-primary);
@@ -68,26 +72,34 @@ export component ActionButton inherits Rectangle {
     }
 
     touch := TouchArea {
+        x: 0px;
+        y: 0px;
+        width: 100%;
+        height: 100%;
         enabled: root.enabled;
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
     }
 }
 
-// Reusable circular browser toolbar icon button (Back, Forward, Reload, Theme, Export)
+// Reusable flat rounded toolbar icon button (30x30 default, 7px radius)
 export component BrowserIconButton inherits Rectangle {
     in property <string> icon-commands;
-    in property <color> icon-tint: Theme.text-secondary;
+    in property <color> icon-tint: Theme.text-muted;
     in property <bool> enabled: true;
-    in property <length> button-size: 30px;
-    in property <length> icon-size: 15px;
+    in property <bool> active: false;
+    in property <length> button-width: 30px;
+    in property <length> button-height: 30px;
+    in property <length> icon-size: 16px;
     callback clicked();
 
-    width: root.button-size;
-    height: root.button-size;
-    border-radius: root.button-size / 2;
-    background: (root.enabled && touch.has-hover) ? Theme.bg-hover : transparent;
-    opacity: root.enabled ? 1.0 : 0.38;
+    width: root.button-width;
+    height: root.button-height;
+    border-radius: Theme.radius-md;
+    background: root.active
+        ? Theme.bg-sel
+        : ((root.enabled && touch.has-hover) ? Theme.bg-hover : transparent);
+    opacity: root.enabled ? 1.0 : 0.36;
     animate background { duration: 100ms; }
 
     HorizontalLayout {
@@ -97,29 +109,35 @@ export component BrowserIconButton inherits Rectangle {
             RemixIcon {
                 icon-commands: root.icon-commands;
                 icon-size: root.icon-size;
-                tint: (root.enabled && touch.has-hover) ? Theme.text-primary : root.icon-tint;
+                tint: (root.enabled && (touch.has-hover || root.active))
+                    ? Theme.text-primary
+                    : root.icon-tint;
             }
         }
     }
 
     touch := TouchArea {
+        x: 0px;
+        y: 0px;
+        width: 100%;
+        height: 100%;
         enabled: root.enabled;
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
     }
 }
 
-// Reusable custom titlebar caption button (Minimize, Maximize/Restore, Close)
+// Windows-style square window control button (46x40)
 export component WindowControlButton inherits Rectangle {
     in property <string> icon-commands;
     in property <bool> danger: false;
-    in property <length> icon-size: 13px;
+    in property <length> icon-size: 12px;
     callback clicked();
 
     width: 46px;
-    height: Theme.tabbar-height;
+    height: Theme.titlebar-height;
     background: touch.has-hover
-        ? (root.danger ? #c42b1c : Theme.bg-hover)
+        ? (root.danger ? Theme.danger : Theme.bg-win-hover)
         : transparent;
     animate background { duration: 100ms; }
 
@@ -132,7 +150,7 @@ export component WindowControlButton inherits Rectangle {
                 icon-size: root.icon-size;
                 tint: (root.danger && touch.has-hover)
                     ? #ffffff
-                    : (touch.has-hover ? Theme.text-primary : Theme.text-secondary);
+                    : (touch.has-hover ? Theme.text-primary : Theme.text-muted);
             }
         }
     }
@@ -147,7 +165,211 @@ export component WindowControlButton inherits Rectangle {
     }
 }
 
-// Reusable browser tab in the top tab strip
+// Sidebar group label (11px semibold muted)
+export component SidebarGroupLabel inherits Rectangle {
+    in property <string> label;
+
+    height: 28px;
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        padding-top: 10px;
+        padding-bottom: 2px;
+        alignment: start;
+
+        Text {
+            text: root.label;
+            font-family: Theme.font-sans;
+            font-size: Theme.font-xs;
+            font-weight: 600;
+            color: Theme.text-muted;
+            vertical-alignment: center;
+        }
+    }
+}
+
+// Sidebar navigation item (full width x 30px, 7px radius, #0a84ff Remix Icon)
+export component SidebarItem inherits Rectangle {
+    in property <string> label;
+    in property <string> icon-commands;
+    in property <string> count: "";
+    in property <bool> active: false;
+    callback clicked();
+
+    height: 30px;
+    border-radius: Theme.radius-md;
+    background: root.active
+        ? Theme.bg-sel
+        : (touch.has-hover ? Theme.bg-hover : transparent);
+    animate background { duration: 100ms; }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 9px;
+        alignment: stretch;
+
+        VerticalLayout {
+            alignment: center;
+            RemixIcon {
+                icon-commands: root.icon-commands;
+                icon-size: 16px;
+                tint: Theme.accent-blue;
+            }
+        }
+
+        Text {
+            text: root.label;
+            font-family: Theme.font-sans;
+            font-size: Theme.font-base;
+            font-weight: root.active ? 600 : 400;
+            color: Theme.text-primary;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+
+        if root.count != "": Text {
+            text: root.count;
+            font-family: Theme.font-mono;
+            font-size: 10.5px;
+            color: Theme.text-muted;
+            vertical-alignment: center;
+        }
+    }
+
+    touch := TouchArea {
+        x: 0px;
+        y: 0px;
+        width: 100%;
+        height: 100%;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Vertical 1x24 hairline divider for the Floating Bottom Dock (4px side margin each side = 9px wide)
+export component DockDivider inherits Rectangle {
+    width: 9px;
+    height: Theme.dock-btn-size;
+    background: transparent;
+
+    Rectangle {
+        x: 4px;
+        y: 8px;
+        width: 1px;
+        height: 24px;
+        background: Theme.border-line;
+    }
+}
+
+// Floating Bottom Dock tool button (40x40, radius 11px, #0a84ff active, hover tooltip above)
+export component DockIconButton inherits Rectangle {
+    in property <string> label;
+    in property <string> icon-commands;
+    in property <bool> active: false;
+    callback clicked();
+
+    width: Theme.dock-btn-size;
+    height: Theme.dock-btn-size;
+    border-radius: Theme.dock-btn-radius;
+    background: root.active
+        ? Theme.bg-sel
+        : (touch.has-hover ? Theme.bg-win-hover : transparent);
+    animate background { duration: 100ms; }
+
+    HorizontalLayout {
+        alignment: center;
+        VerticalLayout {
+            alignment: center;
+            RemixIcon {
+                icon-commands: root.icon-commands;
+                icon-size: 20px;
+                tint: root.active ? Theme.accent-blue : Theme.text-primary;
+            }
+        }
+    }
+
+    if touch.has-hover && root.label != "": HorizontalLayout {
+        x: -60px;
+        y: -36px;
+        width: 160px;
+        height: 26px;
+        alignment: center;
+
+        Rectangle {
+            height: 26px;
+            border-radius: 6px;
+            background: Theme.tooltip-bg;
+
+            HorizontalLayout {
+                padding-left: 9px;
+                padding-right: 9px;
+                alignment: center;
+                Text {
+                    text: root.label;
+                    font-family: Theme.font-sans;
+                    font-size: 12px;
+                    font-weight: 400;
+                    color: #ffffff;
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+
+    touch := TouchArea {
+        x: 0px;
+        y: 0px;
+        width: 100%;
+        height: 100%;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Segmented mode button inside Pick / Split / Float control
+export component SegmentButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    in property <bool> enabled: true;
+    callback clicked();
+
+    height: 24px;
+    min-width: 48px;
+    border-radius: Theme.radius-sm;
+    background: root.active
+        ? Theme.bg-raised
+        : ((root.enabled && touch.has-hover) ? Theme.bg-hover : transparent);
+    opacity: root.enabled ? 1.0 : 0.45;
+    animate background { duration: 100ms; }
+
+    HorizontalLayout {
+        padding-left: 11px;
+        padding-right: 11px;
+        alignment: center;
+        Text {
+            text: root.label;
+            font-family: Theme.font-sans;
+            font-size: Theme.font-sm;
+            font-weight: root.active ? 600 : 500;
+            color: root.active ? Theme.text-primary : Theme.text-muted;
+            vertical-alignment: center;
+        }
+    }
+
+    touch := TouchArea {
+        x: 0px;
+        y: 0px;
+        width: 100%;
+        height: 100%;
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Rounded browser tab chip in the 40px title row (200x28, radius 8px)
 export component BrowserTab inherits Rectangle {
     in property <int> tab-id;
     in property <string> title;
@@ -157,34 +379,37 @@ export component BrowserTab inherits Rectangle {
     callback selected(int);
     callback closed(int);
 
-    height: 32px;
-    min-width: 112px;
-    max-width: 220px;
+    height: 28px;
+    min-width: 120px;
+    max-width: 200px;
     horizontal-stretch: 1;
-    border-top-left-radius: Theme.radius-md;
-    border-top-right-radius: Theme.radius-md;
+    border-radius: Theme.radius-lg;
     background: root.active
-        ? Theme.bg-surface
+        ? Theme.bg-fill
         : (tab-touch.has-hover ? Theme.bg-hover : transparent);
     animate background { duration: 100ms; }
 
     tab-touch := TouchArea {
+        x: 0px;
+        y: 0px;
+        width: 100%;
+        height: 100%;
         mouse-cursor: pointer;
         clicked => { root.selected(root.tab-id); }
     }
 
     HorizontalLayout {
-        padding-left: Theme.space-sm + 2px;
-        padding-right: Theme.space-xs + 2px;
-        spacing: 6px;
+        padding-left: 10px;
+        padding-right: 6px;
+        spacing: 8px;
         alignment: stretch;
 
         VerticalLayout {
             alignment: center;
             RemixIcon {
                 icon-commands: root.loading ? RemixIcons.refresh : RemixIcons.globe;
-                icon-size: 13px;
-                tint: root.active ? Theme.text-secondary : Theme.text-muted;
+                icon-size: 14px;
+                tint: root.active ? Theme.text-primary : Theme.text-muted;
             }
         }
 
@@ -192,8 +417,8 @@ export component BrowserTab inherits Rectangle {
             text: root.loading ? "Inspecting..." : root.title;
             font-family: Theme.font-sans;
             font-size: Theme.font-sm;
-            font-weight: root.active ? 600 : 400;
-            color: root.active ? Theme.text-primary : Theme.text-secondary;
+            font-weight: root.active ? 500 : 400;
+            color: root.active ? Theme.text-primary : Theme.text-muted;
             vertical-alignment: center;
             horizontal-stretch: 1;
             overflow: elide;
@@ -202,10 +427,10 @@ export component BrowserTab inherits Rectangle {
         if root.closable: VerticalLayout {
             alignment: center;
             Rectangle {
-                width: 20px;
-                height: 20px;
-                border-radius: 10px;
-                background: close-touch.has-hover ? Theme.bg-hover : transparent;
+                width: 18px;
+                height: 18px;
+                border-radius: 5px;
+                background: close-touch.has-hover ? Theme.bg-sel : transparent;
 
                 VerticalLayout {
                     alignment: center;
@@ -220,6 +445,10 @@ export component BrowserTab inherits Rectangle {
                 }
 
                 close-touch := TouchArea {
+                    x: 0px;
+                    y: 0px;
+                    width: 100%;
+                    height: 100%;
                     mouse-cursor: pointer;
                     clicked => { root.closed(root.tab-id); }
                 }
@@ -228,55 +457,7 @@ export component BrowserTab inherits Rectangle {
     }
 }
 
-// Reusable horizontal DevTools inspector tab with active bottom underline
-export component DevToolTab inherits Rectangle {
-    in property <string> label;
-    in property <string> count;
-    in property <bool> active: false;
-    callback clicked();
-
-    height: Theme.devtabs-height;
-    background: touch.has-hover && !root.active ? Theme.bg-hover : transparent;
-
-    VerticalLayout {
-        HorizontalLayout {
-            vertical-stretch: 1;
-            padding-left: 10px;
-            padding-right: 10px;
-            spacing: 4px;
-            alignment: center;
-
-            Text {
-                text: root.label;
-                font-family: Theme.font-sans;
-                font-size: Theme.font-sm;
-                font-weight: root.active ? 600 : 500;
-                color: root.active ? Theme.text-primary : Theme.text-secondary;
-                vertical-alignment: center;
-            }
-
-            if root.count != "": Text {
-                text: root.count;
-                font-family: Theme.font-mono;
-                font-size: 10.5px;
-                color: Theme.text-muted;
-                vertical-alignment: center;
-            }
-        }
-
-        Rectangle {
-            height: 2px;
-            background: root.active ? Theme.accent : transparent;
-        }
-    }
-
-    touch := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
-    }
-}
-
-// Reusable clickable summary metric tile (jumps straight to related DevTools tab)
+// Reusable clickable summary metric tile (jumps straight to related DevTools tool)
 export component MetricTile inherits Rectangle {
     in property <string> label;
     in property <string> value;
@@ -286,7 +467,7 @@ export component MetricTile inherits Rectangle {
     min-height: 54px;
     horizontal-stretch: 1;
     border-radius: Theme.radius-md;
-    background: touch.has-hover ? Theme.bg-surface-alt : transparent;
+    background: touch.has-hover ? Theme.bg-fill : transparent;
 
     VerticalLayout {
         padding-left: Theme.space-sm + 2px;
@@ -314,6 +495,10 @@ export component MetricTile inherits Rectangle {
     }
 
     touch := TouchArea {
+        x: 0px;
+        y: 0px;
+        width: 100%;
+        height: 100%;
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
     }
@@ -324,13 +509,13 @@ export component SectionHeading inherits VerticalLayout {
     in property <string> title;
     in property <string> subtitle;
 
-    spacing: 2px;
+    spacing: 3px;
 
     Text {
         text: root.title;
         font-family: Theme.font-sans;
         font-size: Theme.font-lg;
-        font-weight: 600;
+        font-weight: 700;
         color: Theme.text-primary;
     }
 
@@ -338,11 +523,12 @@ export component SectionHeading inherits VerticalLayout {
         text: root.subtitle;
         font-family: Theme.font-sans;
         font-size: Theme.font-sm;
-        color: Theme.text-secondary;
+        color: Theme.text-muted;
+        wrap: word-wrap;
     }
 }
 
-// Reusable hairline key-value row (headers, meta tags, metrics)
+// Reusable flat key-value table row with subtle 1px hairline divider
 export component KeyValueRow inherits Rectangle {
     in property <string> key-text;
     in property <string> value-text;
@@ -353,37 +539,35 @@ export component KeyValueRow inherits Rectangle {
 
     VerticalLayout {
         HorizontalLayout {
-            padding-top: Theme.space-sm;
-            padding-bottom: Theme.space-sm;
-            padding-left: Theme.space-md;
-            padding-right: Theme.space-md;
-            spacing: Theme.space-lg;
+            padding-top: 8px;
+            padding-bottom: 8px;
+            padding-left: 6px;
+            padding-right: 6px;
+            spacing: Theme.space-md;
 
             Text {
                 text: root.key-text;
-                width: 220px;
-                font-family: Theme.font-mono;
+                font-family: Theme.font-sans;
                 font-size: Theme.font-sm;
                 font-weight: 500;
-                color: Theme.text-primary;
-                vertical-alignment: center;
+                color: Theme.text-muted;
+                width: 190px;
                 overflow: elide;
+                vertical-alignment: center;
             }
 
             Text {
                 text: root.value-text;
-                horizontal-stretch: 1;
                 font-family: Theme.font-mono;
                 font-size: Theme.font-sm;
-                color: Theme.text-secondary;
-                vertical-alignment: center;
+                color: Theme.text-primary;
+                horizontal-stretch: 1;
                 wrap: word-wrap;
+                vertical-alignment: center;
             }
 
             if root.note-text != "": Text {
                 text: root.note-text;
-                width: 110px;
-                horizontal-alignment: right;
                 font-family: Theme.font-sans;
                 font-size: Theme.font-xs;
                 color: Theme.text-muted;
@@ -393,92 +577,80 @@ export component KeyValueRow inherits Rectangle {
 
         Rectangle {
             height: 1px;
-            background: Theme.border-subtle;
+            background: Theme.border-line;
         }
     }
 }
 
-// Reusable diagnostic row with text-paired severity label (zero hue-only signaling)
+// Reusable diagnostic/console row using outline Remix Icon + severity ink
 export component DiagnosticRow inherits Rectangle {
     in property <string> severity;
     in property <string> code;
     in property <string> message;
     in property <string> detail;
 
+    property <color> sev-color:
+        root.severity == "error" ? Theme.status-error :
+        root.severity == "warn" ? Theme.status-warn :
+        root.severity == "pass" ? Theme.status-ok :
+        Theme.accent-blue;
+
+    property <string> sev-icon:
+        root.severity == "error" ? RemixIcons.error :
+        root.severity == "warn" ? RemixIcons.warning :
+        root.severity == "pass" ? RemixIcons.check :
+        RemixIcons.info;
+
     min-height: 44px;
+    background: transparent;
 
     VerticalLayout {
         HorizontalLayout {
-            padding-top: Theme.space-sm;
-            padding-bottom: Theme.space-sm;
-            padding-left: Theme.space-md;
-            padding-right: Theme.space-md;
-            spacing: Theme.space-md;
+            padding-top: 9px;
+            padding-bottom: 9px;
+            padding-left: 6px;
+            padding-right: 6px;
+            spacing: Theme.space-sm;
 
-            HorizontalLayout {
-                width: 82px;
-                spacing: 6px;
-                alignment: start;
-
-                VerticalLayout {
-                    alignment: center;
-                    RemixIcon {
-                        icon-size: 14px;
-                        icon-commands: severity == "error" ? RemixIcons.error
-                            : severity == "warn" ? RemixIcons.warning
-                            : severity == "pass" ? RemixIcons.check
-                            : RemixIcons.info;
-                        tint: severity == "error" ? Theme.status-error
-                            : severity == "warn" ? Theme.status-warn
-                            : severity == "pass" ? Theme.status-ok
-                            : Theme.status-info;
-                    }
+            VerticalLayout {
+                alignment: center;
+                width: 18px;
+                RemixIcon {
+                    icon-commands: root.sev-icon;
+                    icon-size: 15px;
+                    tint: root.sev-color;
                 }
-
-                Text {
-                    text: severity == "error" ? "Error"
-                        : severity == "warn" ? "Warning"
-                        : severity == "pass" ? "Pass"
-                        : "Info";
-                    font-family: Theme.font-sans;
-                    font-size: Theme.font-sm;
-                    font-weight: 600;
-                    color: severity == "error" ? Theme.status-error
-                        : severity == "warn" ? Theme.status-warn
-                        : severity == "pass" ? Theme.status-ok
-                        : Theme.status-info;
-                    vertical-alignment: center;
-                }
-            }
-
-            Text {
-                text: root.code;
-                width: 140px;
-                font-family: Theme.font-mono;
-                font-size: Theme.font-xs;
-                color: Theme.text-muted;
-                vertical-alignment: center;
-                overflow: elide;
             }
 
             VerticalLayout {
                 horizontal-stretch: 1;
                 spacing: 2px;
 
-                Text {
-                    text: root.message;
-                    font-family: Theme.font-sans;
-                    font-size: Theme.font-base;
-                    font-weight: 500;
-                    color: Theme.text-primary;
-                    wrap: word-wrap;
+                HorizontalLayout {
+                    spacing: Theme.space-sm;
+                    Text {
+                        text: root.message;
+                        font-family: Theme.font-sans;
+                        font-size: Theme.font-base;
+                        font-weight: 500;
+                        color: Theme.text-primary;
+                        wrap: word-wrap;
+                        horizontal-stretch: 1;
+                    }
+                    Text {
+                        text: root.code;
+                        font-family: Theme.font-mono;
+                        font-size: Theme.font-xs;
+                        color: root.sev-color;
+                        vertical-alignment: center;
+                    }
                 }
 
                 if root.detail != "": Text {
                     text: root.detail;
-                    font-family: Theme.font-mono;
-                    font-size: Theme.font-xs;
-                    color: Theme.text-secondary;
+                    font-family: Theme.font-sans;
+                    font-size: Theme.font-sm;
+                    color: Theme.text-muted;
                     wrap: word-wrap;
                 }
             }
@@ -486,37 +658,7 @@ export component DiagnosticRow inherits Rectangle {
 
         Rectangle {
             height: 1px;
-            background: Theme.border-subtle;
-        }
-    }
-}
-
-// Reusable empty state panel
-export component EmptyState inherits Rectangle {
-    in property <string> title;
-    in property <string> description;
-
-    VerticalLayout {
-        alignment: center;
-        spacing: Theme.space-sm;
-        padding: Theme.space-xl;
-
-        Text {
-            text: root.title;
-            horizontal-alignment: center;
-            font-family: Theme.font-sans;
-            font-size: Theme.font-md;
-            font-weight: 600;
-            color: Theme.text-primary;
-        }
-
-        Text {
-            text: root.description;
-            horizontal-alignment: center;
-            font-family: Theme.font-sans;
-            font-size: Theme.font-base;
-            color: Theme.text-secondary;
-            wrap: word-wrap;
+            background: Theme.border-line;
         }
     }
 }

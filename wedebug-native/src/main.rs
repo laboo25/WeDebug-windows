@@ -20,6 +20,112 @@ use registry::ModuleRegistry;
 
 slint::include_modules!();
 
+fn ui_prefs_path() -> std::path::PathBuf {
+    let base = std::env::var_os("LOCALAPPDATA")
+        .or_else(|| std::env::var_os("HOME"))
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| std::path::PathBuf::from("."));
+    base.join("WeDebug").join("ui-prefs.cfg")
+}
+
+#[derive(Clone, Debug)]
+struct UiPrefs {
+    dark_mode: bool,
+    sidebar_open: bool,
+    nav_mode: String,
+    dock_minimized: bool,
+    dock_offset_x: f32,
+    dock_offset_y: f32,
+}
+
+impl Default for UiPrefs {
+    fn default() -> Self {
+        Self {
+            dark_mode: true,
+            sidebar_open: true,
+            nav_mode: "dock".to_string(),
+            dock_minimized: false,
+            dock_offset_x: 0.0,
+            dock_offset_y: 0.0,
+        }
+    }
+}
+
+fn clamp_dock_offset(value: f32) -> f32 {
+    if value.is_finite() {
+        value.clamp(-1600.0, 1600.0)
+    } else {
+        0.0
+    }
+}
+
+fn normalize_nav_mode(raw: &str) -> String {
+    if raw.trim() == "sidebar" {
+        "sidebar".to_string()
+    } else {
+        "dock".to_string()
+    }
+}
+
+fn load_ui_prefs() -> UiPrefs {
+    let mut prefs = UiPrefs::default();
+    let Ok(raw) = std::fs::read_to_string(ui_prefs_path()) else {
+        return prefs;
+    };
+    for line in raw.lines() {
+        if let Some((k, v)) = line.split_once('=') {
+            let val = v.trim();
+            match k.trim() {
+                "dark_mode" => prefs.dark_mode = val != "false" && val != "0",
+                "sidebar_open" => prefs.sidebar_open = val != "false" && val != "0",
+                "nav_mode" => prefs.nav_mode = normalize_nav_mode(val),
+                "dock_minimized" => prefs.dock_minimized = val == "true" || val == "1",
+                "dock_offset_x" => {
+                    if let Ok(x) = val.parse::<f32>() {
+                        prefs.dock_offset_x = clamp_dock_offset(x);
+                    }
+                }
+                "dock_offset_y" => {
+                    if let Ok(y) = val.parse::<f32>() {
+                        prefs.dock_offset_y = clamp_dock_offset(y);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    prefs
+}
+
+fn save_ui_prefs(prefs: &UiPrefs) {
+    let path = ui_prefs_path();
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let body = format!(
+        "dark_mode={}\nsidebar_open={}\nnav_mode={}\ndock_minimized={}\ndock_offset_x={:.1}\ndock_offset_y={:.1}\n",
+        prefs.dark_mode,
+        prefs.sidebar_open,
+        normalize_nav_mode(&prefs.nav_mode),
+        prefs.dock_minimized,
+        clamp_dock_offset(prefs.dock_offset_x),
+        clamp_dock_offset(prefs.dock_offset_y),
+    );
+    let _ = std::fs::write(path, body);
+}
+
+fn save_current_ui_prefs(ui: &MainWindow) {
+    let prefs = UiPrefs {
+        dark_mode: ui.global::<Theme>().get_dark_mode(),
+        sidebar_open: ui.get_sidebar_open(),
+        nav_mode: normalize_nav_mode(ui.get_nav_mode().as_str()),
+        dock_minimized: ui.get_dock_minimized(),
+        dock_offset_x: clamp_dock_offset(ui.get_dock_offset_x()),
+        dock_offset_y: clamp_dock_offset(ui.get_dock_offset_y()),
+    };
+    save_ui_prefs(&prefs);
+}
+
 #[cfg(windows)]
 mod native_frame {
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
@@ -262,17 +368,73 @@ async fn main() -> Result<(), slint::PlatformError> {
     let browser_state = Arc::new(Mutex::new(BrowserState::new()));
 
     let window = MainWindow::new()?;
+    let init_prefs = load_ui_prefs();
+    window.global::<Theme>().set_dark_mode(init_prefs.dark_mode);
+    window.set_sidebar_open(init_prefs.sidebar_open);
+    window.set_nav_mode(init_prefs.nav_mode.into());
+    window.set_dock_minimized(init_prefs.dock_minimized);
+    window.set_dock_offset_x(init_prefs.dock_offset_x);
+    window.set_dock_offset_y(init_prefs.dock_offset_y);
     window.set_app_version(version::full_version_label().into());
     if let Ok(guard) = browser_state.lock() {
         sync_browser_ui(&window, &registry, &guard);
     }
 
-    // Light / dark theme toggle (global Theme tokens)
+    // Collapsible sidebar toggle (persisted locally)
+    let win_sidebar = window.as_weak();
+    window.on_toggle_sidebar(move || {
+        if let Some(ui) = win_sidebar.upgrade() {
+            let next = !ui.get_sidebar_open();
+            ui.set_sidebar_open(next);
+            save_current_ui_prefs(&ui);
+        }
+    });
+
+    // Navigation layout switcher ("dock" | "sidebar", persisted locally)
+    let win_nav_mode = window.as_weak();
+    window.on_set_nav_mode(move |mode| {
+        if let Some(ui) = win_nav_mode.upgrade() {
+            let normalized = normalize_nav_mode(mode.as_str());
+            ui.set_nav_mode(normalized.into());
+            ui.set_settings_open(false);
+            save_current_ui_prefs(&ui);
+        }
+    });
+
+    // Floating dock minimize / expand toggle (persisted locally)
+    let win_dock_min = window.as_weak();
+    window.on_toggle_dock_minimized(move || {
+        if let Some(ui) = win_dock_min.upgrade() {
+            let next = !ui.get_dock_minimized();
+            ui.set_dock_minimized(next);
+            save_current_ui_prefs(&ui);
+        }
+    });
+
+    // Persist clamped floating dock drag offset
+    let win_dock_pos = window.as_weak();
+    window.on_update_dock_offset(move |ox, oy| {
+        if let Some(ui) = win_dock_pos.upgrade() {
+            let clamped_x = clamp_dock_offset(ox);
+            let clamped_y = clamp_dock_offset(oy);
+            if (clamped_x - ox).abs() > f32::EPSILON {
+                ui.set_dock_offset_x(clamped_x);
+            }
+            if (clamped_y - oy).abs() > f32::EPSILON {
+                ui.set_dock_offset_y(clamped_y);
+            }
+            save_current_ui_prefs(&ui);
+        }
+    });
+
+    // Light / dark theme toggle (global Theme tokens, persisted locally)
     let win_theme = window.as_weak();
     window.on_toggle_theme(move || {
         if let Some(ui) = win_theme.upgrade() {
             let theme = ui.global::<Theme>();
-            theme.set_dark_mode(!theme.get_dark_mode());
+            let next_dark = !theme.get_dark_mode();
+            theme.set_dark_mode(next_dark);
+            save_current_ui_prefs(&ui);
         }
     });
 

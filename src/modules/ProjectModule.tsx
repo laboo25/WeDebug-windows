@@ -20,7 +20,9 @@ const BETA_PHASES = [
   { key: 'Phase 15 · Web Preview & Accurate DevTools', value: 'Live CDP Screenshot Web Preview with click-to-pick, system Edge/Chrome App Window launcher (0 MB engine), simulator styled Web Preview (base href) + Live Site iframe + DOM Map, recursive native Elements tree, safe CDP storage scan, literal static Storage keys & improved Console (0.11.0-beta)', note: 'Complete' },
   { key: 'Phase 16 · Lightweight Binary & Professional Polish', value: 'Removed unused crates/packages (chrono, lucide-react), enabled release panic = "abort" for a smaller Windows .exe, added seamless rounded active browser tabs, 100ms micro-transitions, and a minimal 24px status bar in both native and simulator (0.11.1-beta)', note: 'Complete' },
   { key: 'Phase 17 · Rust E0382 & Slint 1.19 Binding Loop Fix', value: 'Hoisted Arc::clone(&browser_state) outside on_attach_cdp and on_attach_cdp_target closures and broke Slint 1.19 is-compact layout binding loops via explicit root/layout bounds (0.11.2-beta)', note: 'Complete' },
-  { key: 'Phase 18 · Status Bar Docking & Native Win32 Input Fix', value: `Moved 24px status bar to bottom of outer VerticalLayout, added clip: true on viewport, switched Minimize/Maximize/Close to direct Win32 ShowWindow/IsZoomed/PostMessageW, cleared resize-grip overlap on caption buttons, deferred WM_NCLBUTTONDOWN with GetCursorPos + GetAsyncKeyState, and reset Slint pointer state after drag/resize so tabs and buttons never freeze — synced v${APP_INFO.fullVersion}`, note: 'Complete' },
+  { key: 'Phase 18 · Status Bar Docking & Native Win32 Input Fix', value: 'Moved 24px status bar to bottom of outer VerticalLayout, added clip: true on viewport, switched Minimize/Maximize/Close to direct Win32 ShowWindow/IsZoomed/PostMessageW, cleared resize-grip overlap on caption buttons, deferred WM_NCLBUTTONDOWN with GetCursorPos + GetAsyncKeyState, and reset Slint pointer state after drag/resize so tabs and buttons never freeze (0.11.3-beta)', note: 'Complete' },
+  { key: 'Phase 19 · Flat macOS-Inspired Redesign & Remix Icons', value: 'Redesigned both native Rust+Slint and simulator UI with flat 1px-hairline dark/light tokens (#0066d6 primary, #0a84ff accent), collapsible 220px sidebar grouped into Inspect/Analyze/Toolkits/Connect, outline Remix Icons, 40px title row with Windows 46x40 caption controls, 44px toolbar with inline Inspect + Port/Attach CDP + Pick/Split/Float segmented control, centered 72px-logo Welcome screen, and persisted theme/sidebar preferences (0.12.0-beta)', note: 'Complete' },
+  { key: 'Phase 20 · Floating Bottom Dock & Layout Settings', value: `Added draggable, minimizable Floating Bottom Dock mode (default) with single drop shadow, 6-dot grip handle (double-click reset, arrow-key nudge in simulator, 8px viewport clamping), grouped hairline dividers, #111113 hover tooltips, shared NAV_GROUPS registry, and toolbar Settings gear popover to switch between Bottom Dock and Sidebar layouts (plus theme and dock reset) — synced v${APP_INFO.fullVersion}`, note: 'Complete' },
 ];
 
 const ARCHITECTURE_ROWS = [
@@ -33,7 +35,14 @@ const ARCHITECTURE_ROWS = [
   { key: 'GitHub Tags', value: 'Always unique (vX.Y.Z or vX.Y.Z-b<run_number>)', note: 'Release CI' },
 ];
 
-function ProjectView({ accent, onAccentChange, isDark, onToggleTheme }: ModuleContextProps) {
+function ProjectView({
+  accent,
+  onAccentChange,
+  isDark,
+  onToggleTheme,
+  navMode = 'dock',
+  onChangeNavMode,
+}: ModuleContextProps) {
   return (
     <div className="space-y-7">
       <PanelHeader
@@ -55,6 +64,24 @@ function ProjectView({ accent, onAccentChange, isDark, onToggleTheme }: ModuleCo
           <Button variant="secondary" size="sm" onClick={onToggleTheme}>
             Mode: {isDark ? 'Dark' : 'Light'} (Switch)
           </Button>
+          {onChangeNavMode && (
+            <>
+              <Button
+                variant={navMode === 'dock' ? 'primary' : 'secondary'}
+                size="sm"
+                onClick={() => onChangeNavMode('dock')}
+              >
+                Bottom Dock
+              </Button>
+              <Button
+                variant={navMode === 'sidebar' ? 'primary' : 'secondary'}
+                size="sm"
+                onClick={() => onChangeNavMode('sidebar')}
+              >
+                Sidebar
+              </Button>
+            </>
+          )}
           {ACCENT_PRESETS.map((preset) => {
             const active = accent === preset.id;
             return (

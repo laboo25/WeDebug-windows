@@ -1,13 +1,13 @@
 # WeDebug — Beta Version Roadmap (`beta-version.md`)
 
-**Current Version:** `0.11.3-beta`  
-**Previous Version:** `0.11.2-beta`  
+**Current Version:** `0.13.0-beta`  
+**Previous Version:** `0.12.0-beta`  
 **Version Structure:** `major update.add new feature.fix bugs`  
 **GitHub Tag Policy:** Always unique (`v<version>`, automatically appending `-b<run_number>` if that tag already exists remotely)  
 **Main Project:** `wedebug-native/` (Rust + Slint, MIT License)  
 **Release Files (GitHub Release — no workflow artifact upload):**  
-- Setup Installer: `WeDebug-v0.11.3-setup-x64.exe`  
-- Portable Executable: `WeDebug-v0.11.3-portable-x64.exe`  
+- Setup Installer: `WeDebug-v0.13.0-setup-x64.exe`  
+- Portable Executable: `WeDebug-v0.13.0-portable-x64.exe`  
 
 ## Beta Phases Status
 
@@ -31,12 +31,24 @@
 | Phase 16 | Lightweight Binary & Professional Polish | Complete | Removed unused `chrono` and `lucide-react` deps, enabled `panic = "abort"` for smaller Windows `.exe`, added seamless rounded active browser tabs, `100ms` micro-transitions, and a minimal `24px` status bar in both native and simulator (`0.11.1-beta`). |
 | Phase 17 | Rust E0382 & Slint 1.19 Binding Loop Fix | Complete | Hoisted `Arc::clone(&browser_state)` outside `on_attach_cdp` / `on_attach_cdp_target` closures and broke all `is-compact` binding loops in `ui/main.slint` (`0.11.2-beta`). |
 | Phase 18 | Status Bar Docking & Native Win32 Input Fix | Complete | Docked `24px` status bar flush at bottom of outer `VerticalLayout`, clipped viewport, fixed frozen input/tabs after `WM_NCLBUTTONDOWN` drag/resize via deferred call + `GetCursorPos` + `GetAsyncKeyState` + Slint `PointerReleased`/`PointerExited` reset, upgraded `Minimize`/`Maximize`/`Close` to direct Win32 calls, and cleared resize-grip overlap (`0.11.3-beta`). |
+| Phase 19 | Flat macOS-Inspired Redesign & Remix Icons | Complete | Rebuilt both native Rust+Slint and simulator UI with flat `1px`-hairline dark/light tokens (`#0066d6` primary, `#0a84ff` accent), collapsible `220px` grouped sidebar, outline Remix Icons, `40px` title row with Windows `46×40` caption controls, `44px` toolbar with inline `Inspect` + `Port | Attach CDP` + `Pick | Split | Float`, centered `72×72` logo Welcome screen, and persisted theme/sidebar preferences (`0.12.0-beta`). |
+| Phase 20 | Floating Bottom Dock & Layout Settings | Complete | Added draggable, minimizable Floating Bottom Dock mode (default) with `ri-draggable` grip, `8px` viewport clamping, double-click reset, grouped `1×24` dividers, `#111113` hover tooltips, shared `NAV_GROUPS` registry, toolbar Settings gear popover (`Bottom Dock` / `Sidebar` / `Dark` / `Light` / `Reset dock position`), and persisted `UiPrefs` (`0.13.0-beta`). |
 
 ## Version-by-Version Change Log
 
 > Full detailed changelog lives in [`CHANGELOG.md`](./CHANGELOG.md). Every future version update must update both `beta-version.md` and `CHANGELOG.md`.
 
-### `0.11.3-beta` (Current — Critical Bug Fix)
+### `0.13.0-beta` (Current — New Feature)
+- **Added:** Draggable, minimizable **Floating Bottom Dock** mode (default) in both native Rust+Slint (`wedebug-native/ui/main.slint`, `ui/components/reusable.slint`) and the web simulator (`src/components/layout/FloatingDock.tsx`), with `6`-dot `ri-draggable` grip, double-click reset, `8px` clamping, arrow-key movement in simulator, grouped `1×24` hairline dividers, `#0a84ff` active icon tint, and `#111113` tooltips `50px` above the bottom.
+- **Added:** Toolbar **Settings** gear (`ri-settings-3-line`) popover to switch live between **Bottom Dock** and **Sidebar** layouts, toggle **Dark / Light** mode, and **Reset dock position**; consolidated shared `NAV_GROUPS` registry in `src/registry/navGroups.ts`.
+- **Changed:** Extended local preference persistence (`UiPrefs` in `wedebug-native/src/main.rs` and `localStorage` in `src/App.tsx`) to remember `nav_mode`, `dock_minimized`, and dock offsets, and bumped all version strings and EXE filenames to `0.13.0`.
+
+### `0.12.0-beta` (UI Redesign / New Feature)
+- **Changed:** Implemented the full flat, `1px`-hairline, macOS-inspired Dark/Light design system (`#0066d6` primary, `#0a84ff` accent, `#c42b1c` close hover) across both `wedebug-native/` and the web simulator.
+- **Added:** Replaced horizontal module tabs with a collapsible `220px` sidebar (`Inspect`, `Analyze`, `Toolkits`, `Connect`) using outline Remix Icons, added inline `Inspect`, `Port | Attach CDP`, and segmented `Pick | Split | Float` controls in the `44px` toolbar, centered the `72×72` Welcome screen, and persisted theme + sidebar state locally (`ui-prefs.cfg` in native, `localStorage` in simulator).
+- **Changed:** Bumped all version strings and EXE filenames to `0.12.0`.
+
+### `0.11.3-beta` (Critical Bug Fix)
 - **Fixed:** Moved the `24px` status bar out of the content viewport `Rectangle` into the outer `VerticalLayout` (`vertical-stretch: 0`) and added `clip: true` on the viewport so it docks cleanly at the bottom edge instead of cutting across the WeDebug start screen.
 - **Fixed:** Fixed frozen tabs, buttons, and clicks caused by `SendMessageW(WM_NCLBUTTONDOWN)` swallowing `WM_LBUTTONUP` inside Slint's `pointer-event` handler — deferred drag/resize via `invoke_from_event_loop`, added `GetAsyncKeyState(VK_LBUTTON)` + `GetCursorPos` `lparam`, and dispatched `PointerReleased` + `PointerExited` immediately after the modal loop ends.
 - **Fixed:** Upgraded `Minimize`, `Maximize/Restore`, and `Close` to direct Win32 `ShowWindow`/`IsZoomed`/`PostMessageW(WM_CLOSE)` + `quit_event_loop()`, cleared `n`/`ne` resize-grip overlap over the caption buttons, and set explicit `100% × 100%` bounds on `WindowControlButton`'s `TouchArea`.

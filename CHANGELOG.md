@@ -5,6 +5,33 @@ Every project update must add or update its corresponding entry in this file and
 
 ---
 
+## `0.13.0-beta` — Floating Bottom Dock Mode & Navigation Layout Settings
+**Type:** New Feature  
+**Release Files:** `WeDebug-v0.13.0-setup-x64.exe` · `WeDebug-v0.13.0-portable-x64.exe`
+
+### Added & Changed
+- **Floating Bottom Dock Mode (`src/components/layout/FloatingDock.tsx`, `wedebug-native/ui/main.slint`, `wedebug-native/ui/components/reusable.slint`)**: Added the draggable, minimizable Floating Bottom Dock as the default navigation layout across both native Rust+Slint and the web simulator. Features a `18px`-radius flat `side` bar with the UI's sole drop shadow (`0 10px 30px rgba(0,0,0,.25)`), `6`-dot Remix `ri-draggable` grip handle (drag clamped to `8px` inside viewport, double-click reset, arrow-key `16px` steps in simulator), `40×40` tool buttons grouped by `1×24` hairline dividers (`Inspect`, `Analyze`, `Toolkits`, `Connect`), `#0a84ff` active icon tint on `sel`, `#111113` hover/focus tooltips `50px` above the bottom, and minimize/expand toggle (shrinks to grip + active tool icon).
+- **Shared Navigation Registry (`src/registry/navGroups.ts`)**: Consolidated tool grouping definitions (`NAV_GROUPS`, `SIMULATOR_NAV_GROUP`, `NavLayoutMode`) so `Sidebar` and `FloatingDock` never duplicate navigation metadata.
+- **Settings Gear Popover & Layout Switcher (`src/components/layout/BrowserChrome.tsx`, `src/modules/ProjectModule.tsx`, `wedebug-native/ui/main.slint`)**: Added a Settings (`ri-settings-3-line`) popover in the toolbar to switch live between **Bottom Dock** and **Sidebar** layouts, toggle **Dark / Light** theme, and **Reset dock position** (also available inside Theme & Roadmap in the simulator).
+- **Extended Preference Persistence (`src/App.tsx`, `wedebug-native/src/main.rs`)**: Persisted `nav_mode`, `dock_minimized`, `dock_offset_x`, and `dock_offset_y` alongside `dark_mode` and `sidebar_open` in `localStorage` (simulator) and `ui-prefs.cfg` (native `UiPrefs`, zero extra crates). Clamped dock offsets in both Slint drag math and Rust persistence.
+- **Version Sync**: Bumped version **`0.13.0-beta`** across `package.json`, `index.html`, `server.ts`, `src/core/version.ts`, `wedebug-native/Cargo.toml`, `wedebug-native/ui/main.slint`, `wedebug-native/installer/wedebug.iss`, `wedebug-native/README.md`, `src/modules/ProjectModule.tsx`, and `beta-version.md`.
+
+---
+
+## `0.12.0-beta` — Flat macOS-Inspired Redesign, Collapsible Sidebar & Remix Icons
+**Type:** Major UI Redesign / New Feature  
+**Release Files:** `WeDebug-v0.12.0-setup-x64.exe` · `WeDebug-v0.12.0-portable-x64.exe`
+
+### Added & Changed
+- **Flat 1px-Hairline Design System (`src/styles/global.css`, `wedebug-native/ui/styles/global.slint`)**: Replaced previous chrome tokens with the exact Dark/Light spec tokens (`bg`, `side`, `bar`, `text`, `muted`, `line`, `fill`, `raised`, `sel`), fixed `#0066d6` primary button, `#0a84ff` accent (sidebar icons & focus rings), `#c42b1c` close hover, zero shadows/gradients, and `6–8px` rounded `30px` controls.
+- **Outline Remix Icons Everywhere (`wedebug-native/ui/styles/icons.slint`, `src/components/ui/Icon.tsx`)**: Upgraded all navigation, toolbar, and status icons to Apache-2.0 outline (`-line`) Remix Icons across both native Rust+Slint (39 vector paths including explicit `C`/`L` commands in `performance`) and the browser simulator.
+- **Collapsible `220px` Sidebar (`src/components/layout/Sidebar.tsx`, `wedebug-native/ui/main.slint`)**: Replaced the cramped horizontal DevTools tab bar with a clean fixed `220px` collapsible sidebar containing the `48px` brand row and grouped navigation (`Inspect`, `Analyze`, `Toolkits`, `Connect`, plus `Simulator` items in the web simulator). Brand mark moves into the `40px` title row when the sidebar is collapsed.
+- **Redesigned `40px` Title Row & `44px` Toolbar (`src/components/layout/BrowserChrome.tsx`, `wedebug-native/ui/main.slint`)**: Added sidebar toggle, rounded `200×28` tab chips, `+` button, flush Windows `46×40` Minimize/Maximize-Restore/Close controls, inline `Inspect` button inside the address field, `Port | Attach CDP` group (`tabular-nums`), segmented `Pick | Split | Float` control, and Theme + Download buttons.
+- **Centered Spec Welcome Screen & Persisted Preferences (`src/App.tsx`, `wedebug-native/src/main.rs`)**: Redesigned the empty start view with a `72×72` logo, `28px` title, subtitle, `Remote Mobile` / `example.com` / `rust-lang.org` actions, and version footer while preserving all Split Web Preview, Floating Inspector, CDP, Remote Mobile, and Recent Inspections workflows. Persisted dark/light theme and sidebar state in `localStorage` (simulator) and `ui-prefs.cfg` (native, zero extra crates).
+- **Version Sync**: Bumped version **`0.12.0-beta`** across `package.json`, `index.html`, `server.ts`, `src/core/version.ts`, `wedebug-native/Cargo.toml`, `wedebug-native/ui/main.slint`, `wedebug-native/installer/wedebug.iss`, `wedebug-native/README.md`, `src/modules/ProjectModule.tsx`, and `beta-version.md`.
+
+---
+
 ## `0.11.3-beta` — Fix Misplaced Status Bar, Stuck Input & Win32 Caption Controls
 **Type:** Critical Bug Fix  
 **Release Files:** `WeDebug-v0.11.3-setup-x64.exe` · `WeDebug-v0.11.3-portable-x64.exe`

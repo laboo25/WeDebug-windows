@@ -1,7 +1,7 @@
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: 'primary' | 'secondary' | 'ghost';
+  variant?: 'primary' | 'secondary' | 'raised' | 'ghost';
   size?: 'sm' | 'md';
   children: ReactNode;
 }
@@ -15,19 +15,24 @@ export function Button({
   children,
   ...props
 }: ButtonProps) {
-  const heightClass = size === 'sm' ? 'h-8 px-3 text-xs' : 'h-[34px] px-3.5 text-[13px]';
+  const heightClass =
+    size === 'sm'
+      ? 'h-[30px] px-3 text-[12px] rounded-[var(--wd-radius-md)]'
+      : 'h-[34px] px-4 text-[13px] rounded-[var(--wd-radius-lg)]';
 
   const variantClasses =
     variant === 'primary'
-      ? 'border border-transparent bg-[var(--wd-accent)] text-[var(--wd-accent-text)] hover:bg-[var(--wd-accent-hover)]'
-      : variant === 'ghost'
-        ? 'border border-transparent bg-transparent text-[var(--wd-text-secondary)] hover:bg-[var(--wd-bg-surface-alt)] hover:text-[var(--wd-text-primary)]'
-        : 'border border-[var(--wd-border-subtle)] bg-[var(--wd-bg-surface)] text-[var(--wd-text-primary)] hover:bg-[var(--wd-bg-surface-alt)] hover:border-[var(--wd-border-strong)]';
+      ? 'bg-[var(--primary)] text-white font-semibold border border-transparent'
+      : variant === 'raised'
+        ? 'bg-[var(--raised)] text-[var(--text)] font-medium border border-[var(--line)]'
+        : variant === 'ghost'
+          ? 'bg-transparent text-[var(--muted)] font-medium border border-transparent hover:bg-[var(--wd-bg-hover)] hover:text-[var(--text)]'
+          : 'bg-[var(--fill)] text-[var(--text)] font-medium border border-transparent';
 
   return (
     <button
       type={type}
-      className={`wd-focus inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[var(--wd-radius-md)] font-medium transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-45 ${heightClass} ${variantClasses} ${className}`}
+      className={`wd-focus wd-btn-hover inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap transition-all duration-150 disabled:cursor-not-allowed disabled:opacity-45 ${heightClass} ${variantClasses} ${className}`}
       style={style}
       {...props}
     >

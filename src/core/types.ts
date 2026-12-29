@@ -243,6 +243,8 @@ export interface ModuleContextProps {
   onSelectElement?: (index: number | null) => void;
   isPickMode?: boolean;
   onTogglePickMode?: () => void;
+  navMode?: 'sidebar' | 'dock';
+  onChangeNavMode?: (mode: 'sidebar' | 'dock') => void;
 }
 
 export type ModuleGroup = 'Inspector' | 'Project';

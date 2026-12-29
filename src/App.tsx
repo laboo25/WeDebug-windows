@@ -1,16 +1,17 @@
 import { type FormEvent, type PointerEvent as ReactPointerEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BrowserChrome } from './components/layout/BrowserChrome';
-import { DevToolsTabs } from './components/layout/DevToolsTabs';
 import { FloatingDevTools } from './components/layout/FloatingDevTools';
+import { type DockPosition, FloatingDock } from './components/layout/FloatingDock';
 import { InspectPreviewPane } from './components/layout/InspectPreviewPane';
+import { Sidebar } from './components/layout/Sidebar';
 import { AppLogo, Button, Icon, MetricStrip, SkeletonRows } from './components/ui';
 import { downloadJson, formatBytes, formatMs } from './core/format';
 import { SAMPLE_SNAPSHOT } from './core/sampleReport';
 import type { BrowserTabState, InspectLayoutMode, InspectionReport } from './core/types';
 import { APP_INFO } from './core/version';
 import { moduleRegistry } from './registry/moduleRegistry';
+import type { NavLayoutMode } from './registry/navGroups';
 
-const STARTER_TARGETS = ['https://example.com', 'https://rust-lang.org', 'https://slint.dev'];
 const MAX_RECENT_URLS = 6;
 
 function extractHostLabel(rawUrl: string): string {
@@ -46,7 +47,34 @@ export default function App() {
     const saved = localStorage.getItem('wd-theme');
     return saved ? saved === 'dark' : true;
   });
-  const [accent, setAccent] = useState<string>(() => localStorage.getItem('wd-accent') || 'slate');
+  const [navMode, setNavMode] = useState<NavLayoutMode>(() => {
+    const saved = localStorage.getItem('wd-nav-mode');
+    return saved === 'sidebar' ? 'sidebar' : 'dock';
+  });
+  const [sidebarOpen, setSidebarOpen] = useState<boolean>(() => {
+    const saved = localStorage.getItem('wd-sidebar');
+    return saved ? saved !== 'closed' : true;
+  });
+  const [dockPos, setDockPos] = useState<DockPosition>(() => {
+    try {
+      const saved = localStorage.getItem('wd-dock-pos');
+      if (saved) {
+        const parsed = JSON.parse(saved) as Partial<DockPosition>;
+        if (typeof parsed.x === 'number' && typeof parsed.y === 'number') {
+          return { x: parsed.x, y: parsed.y };
+        }
+      }
+    } catch {
+      // Ignore malformed localStorage
+    }
+    return { x: 0, y: 0 };
+  });
+  const [dockMinimized, setDockMinimized] = useState<boolean>(() => {
+    return localStorage.getItem('wd-dock-min') === '1';
+  });
+  const mainAreaRef = useRef<HTMLDivElement | null>(null);
+  const [accent, setAccent] = useState<string>(() => localStorage.getItem('wd-accent') || 'cobalt');
+  const [cdpPort, setCdpPort] = useState<string>('9222');
   const [recentUrls, setRecentUrls] = useState<string[]>(() => {
     try {
       const saved = localStorage.getItem('wd-history');
@@ -65,7 +93,6 @@ export default function App() {
   const toastTimerRef = useRef<number | null>(null);
   const [tabs, setTabs] = useState<BrowserTabState[]>(() => [createEmptyTab(1)]);
   const [activeTabId, setActiveTabId] = useState<number>(1);
-  const [startUrlInput, setStartUrlInput] = useState<string>('');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [isMaximized, setIsMaximized] = useState<boolean>(false);
   const [splitPercent, setSplitPercent] = useState<number>(48);
@@ -101,8 +128,24 @@ export default function App() {
   }, [isDark]);
 
   useEffect(() => {
+    localStorage.setItem('wd-nav-mode', navMode);
+  }, [navMode]);
+
+  useEffect(() => {
+    localStorage.setItem('wd-sidebar', sidebarOpen ? 'open' : 'closed');
+  }, [sidebarOpen]);
+
+  useEffect(() => {
+    localStorage.setItem('wd-dock-pos', JSON.stringify(dockPos));
+  }, [dockPos]);
+
+  useEffect(() => {
+    localStorage.setItem('wd-dock-min', dockMinimized ? '1' : '0');
+  }, [dockMinimized]);
+
+  useEffect(() => {
     const root = document.documentElement;
-    if (accent === 'slate') {
+    if (accent === 'cobalt') {
       root.removeAttribute('data-accent');
     } else {
       root.setAttribute('data-accent', accent);
@@ -167,10 +210,9 @@ export default function App() {
   }, [showToast]);
 
   const recordRecentUrl = useCallback((url: string) => {
-    setRecentUrls((prev) => [
-      url,
-      ...prev.filter((item) => item.toLowerCase() !== url.toLowerCase()),
-    ].slice(0, MAX_RECENT_URLS));
+    setRecentUrls((prev) =>
+      [url, ...prev.filter((item) => item.toLowerCase() !== url.toLowerCase())].slice(0, MAX_RECENT_URLS),
+    );
   }, []);
 
   const updateTab = useCallback((tabId: number, updater: (prev: BrowserTabState) => BrowserTabState) => {
@@ -245,14 +287,6 @@ export default function App() {
   const handleSubmitAddressBar = (e: FormEvent) => {
     e.preventDefault();
     void inspectUrlInTab(activeTab.id, activeTab.urlInput, true);
-  };
-
-  const handleSubmitStartUrl = (e: FormEvent) => {
-    e.preventDefault();
-    const target = startUrlInput.trim();
-    if (!target) return;
-    setStartUrlInput('');
-    void inspectUrlInTab(activeTab.id, target, true);
   };
 
   const handleClearUrl = () => {
@@ -335,6 +369,11 @@ export default function App() {
     },
     [activeTab.id, updateTab],
   );
+
+  const handleAttachCdp = useCallback(() => {
+    selectModule('remote');
+    showToast(`Live CDP loopback attach on port ${cdpPort || '9222'} runs in the native Windows app.`);
+  }, [cdpPort, selectModule, showToast]);
 
   const handleChangeLayoutMode = useCallback(
     (mode: InspectLayoutMode) => {
@@ -449,6 +488,8 @@ export default function App() {
     onSelectElement: handleSelectElement,
     isPickMode: activeTab.isPickMode,
     onTogglePickMode: handleTogglePickMode,
+    navMode,
+    onChangeNavMode: setNavMode,
   };
 
   const showStartView = activeModule.requiresReport && !activeTab.report && !activeTab.isLoading;
@@ -459,20 +500,20 @@ export default function App() {
       {activeTab.error && (
         <div
           role="alert"
-          className="flex flex-col gap-3 rounded-[var(--wd-radius-md)] border border-[var(--wd-status-error)]/40 bg-[var(--wd-bg-surface)] px-4 py-3 text-[12.5px] sm:flex-row sm:items-center sm:justify-between"
+          className="flex flex-col gap-3 rounded-[8px] border border-[var(--wd-status-error)]/50 bg-[var(--fill)] px-4 py-3 text-[12.5px] sm:flex-row sm:items-center sm:justify-between"
         >
           <div className="flex items-start gap-2.5">
             <Icon name="error" size="md" className="mt-0.5 text-[var(--wd-status-error)]" />
             <div>
               <span className="font-semibold text-[var(--wd-status-error)]">Error · </span>
-              <span className="text-[var(--wd-text-primary)]">{activeTab.error}</span>
+              <span className="text-[var(--text)]">{activeTab.error}</span>
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-2">
-            <Button variant="secondary" size="sm" onClick={handleReload}>
+            <Button variant="raised" size="sm" onClick={handleReload}>
               Retry
             </Button>
-            <Button variant="ghost" size="sm" onClick={handleLoadSnapshot}>
+            <Button variant="secondary" size="sm" onClick={handleLoadSnapshot}>
               Open snapshot
             </Button>
           </div>
@@ -486,82 +527,68 @@ export default function App() {
       {activeTab.isLoading && activeModule.requiresReport ? (
         <SkeletonRows rows={7} />
       ) : showStartView ? (
-        <section className="mx-auto flex w-full max-w-[580px] flex-col items-center gap-6 py-12 text-center sm:py-16">
-          <div className="flex flex-col items-center gap-2.5">
-            <AppLogo size={44} />
-            <h1 className="text-[22px] font-semibold tracking-[-0.025em] text-[var(--wd-text-primary)]">
+        <section className="mx-auto flex w-full max-w-[540px] flex-col items-center gap-4 py-12 text-center">
+          <AppLogo size={72} />
+
+          <div className="flex flex-col items-center gap-1.5">
+            <h1 className="text-[28px] leading-tight font-bold tracking-[-0.02em] text-[var(--text)]">
               WeDebug
             </h1>
-            <p className="max-w-[420px] text-[13px] leading-relaxed text-[var(--wd-text-secondary)]">
-              Inspect Elements, Console signals, Network requests, Cookies, Storage, React/Redux state, and server endpoints without a heavy browser engine.
+            <p className="text-[14px] font-normal text-[var(--muted)]">
+              Inspect any website, API, or USB-connected mobile app WebView.
             </p>
           </div>
 
-          <form onSubmit={handleSubmitStartUrl} className="w-full">
-            <div className="flex h-[44px] items-center gap-3 rounded-full border border-[var(--wd-border-subtle)] bg-[var(--wd-bg-surface)] px-4 transition-colors focus-within:border-[var(--wd-border-strong)]">
-              <Icon name="search" size="md" className="text-[var(--wd-text-muted)]" />
-              <input
-                type="text"
-                inputMode="url"
-                value={startUrlInput}
-                onChange={(e) => setStartUrlInput(e.target.value)}
-                placeholder="https://example.com"
-                aria-label="Website URL to debug"
-                className="wd-mono min-w-0 flex-1 bg-transparent text-[13px] text-[var(--wd-text-primary)] placeholder:text-[var(--wd-text-muted)] focus:outline-none"
-              />
-              <Button type="submit" variant="primary" size="sm">
-                Inspect
-              </Button>
-            </div>
-          </form>
+          <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
+            <Button variant="primary" size="md" onClick={() => selectModule('remote')}>
+              Remote Mobile
+            </Button>
+            <Button
+              variant="secondary"
+              size="md"
+              onClick={() => void inspectUrlInTab(activeTab.id, 'https://example.com', true)}
+            >
+              example.com
+            </Button>
+            <Button
+              variant="secondary"
+              size="md"
+              onClick={() => void inspectUrlInTab(activeTab.id, 'https://rust-lang.org', true)}
+            >
+              rust-lang.org
+            </Button>
+          </div>
 
-          <div className="flex flex-wrap items-center justify-center gap-1.5 text-[12px]">
-            <Button variant="secondary" size="sm" onClick={() => selectModule('remote')}>
-              <Icon name="globe" size="xs" />
-              <span>Remote Mobile Debug</span>
-            </Button>
-            <Button variant="ghost" size="sm" onClick={handleLoadSnapshot}>
-              Sample snapshot
-            </Button>
-            <span className="text-[var(--wd-text-muted)]" aria-hidden="true">·</span>
-            {STARTER_TARGETS.map((target) => (
-              <Button
-                key={target}
-                variant="ghost"
-                size="sm"
-                onClick={() => void inspectUrlInTab(activeTab.id, target, true)}
-              >
-                {extractHostLabel(target)}
-              </Button>
-            ))}
+          <div className="pt-1 text-[11px] text-[var(--muted)]">
+            v{APP_INFO.fullVersion}
           </div>
 
           {recentUrls.length > 0 && (
-            <div className="w-full border-t border-[var(--wd-border-subtle)] pt-5 text-left">
-              <div className="mb-2 flex items-center justify-between px-2">
-                <span className="text-[11px] font-medium text-[var(--wd-text-muted)]">
+            <div className="mt-4 w-full max-w-[440px] border-t border-[var(--line)] pt-4 text-left">
+              <div className="mb-1.5 flex items-center justify-between px-2">
+                <span className="text-[11px] font-semibold text-[var(--muted)]">
                   Recent inspections
                 </span>
                 <button
                   type="button"
                   onClick={() => setRecentUrls([])}
-                  className="wd-focus rounded px-1.5 py-0.5 text-[11px] text-[var(--wd-text-muted)] transition-colors hover:bg-[var(--wd-bg-surface-alt)] hover:text-[var(--wd-text-primary)]"
+                  className="wd-focus rounded-[6px] px-1.5 py-0.5 text-[11px] text-[var(--muted)] transition-colors hover:bg-[var(--fill)] hover:text-[var(--text)]"
                 >
                   Clear
                 </button>
               </div>
-              <div className="divide-y divide-[var(--wd-border-subtle)]">
+              <div className="flex flex-col gap-0.5">
                 {recentUrls.map((url) => (
                   <button
                     key={url}
                     type="button"
                     onClick={() => void inspectUrlInTab(activeTab.id, url, true)}
-                    className="wd-focus flex w-full items-center justify-between gap-3 rounded-[var(--wd-radius-sm)] px-2 py-2 text-left transition-colors hover:bg-[var(--wd-bg-surface-alt)]"
+                    className="wd-focus flex w-full items-center justify-between gap-3 rounded-[7px] px-2 py-1.5 text-left transition-colors hover:bg-[var(--fill)]"
                   >
-                    <span className="wd-mono min-w-0 truncate text-[12px] text-[var(--wd-text-primary)]">
+                    <span className="wd-mono min-w-0 truncate text-[12px] text-[var(--text)]">
                       {url}
                     </span>
-                    <Icon name="arrow-right" size="xs" className="text-[var(--wd-text-muted)]" />
+                    <Icon name="arrow-right" size="sm" className="text-[var(--muted)]" />
                   </button>
                 ))}
               </div>
@@ -575,55 +602,116 @@ export default function App() {
   );
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-[var(--wd-bg-surface)] text-[var(--wd-text-primary)]">
-      <BrowserChrome
-        tabs={tabs}
-        activeTab={activeTab}
-        addressInputRef={addressInputRef}
-        onSelectTab={setActiveTabId}
-        onCloseTab={handleCloseTab}
-        onNewTab={handleNewTab}
-        onBack={handleBack}
-        onForward={handleForward}
-        onReload={handleReload}
-        onUrlInputChange={(val) => updateTab(activeTab.id, (t) => ({ ...t, urlInput: val }))}
-        onClearUrl={handleClearUrl}
-        onSubmitUrl={handleSubmitAddressBar}
-        isDark={isDark}
-        onToggleTheme={() => setIsDark((prev) => !prev)}
-        onExportJson={handleExportJson}
-        layoutMode={activeTab.layoutMode}
-        onChangeLayoutMode={handleChangeLayoutMode}
-        isPickMode={activeTab.isPickMode}
-        onTogglePickMode={handleTogglePickMode}
-        isMaximized={isMaximized}
-        onMinimizeWindow={handleMinimizeWindow}
-        onToggleMaximize={handleToggleMaximize}
-        onCloseWindow={handleCloseWindow}
-      />
-
-      {effectiveLayout === 'standard' && (
-        <>
-          <DevToolsTabs
-            activeModuleId={activeModule.id}
-            onSelectModule={selectModule}
-            report={activeTab.report}
-          />
-          <main className="min-w-0 flex-1 overflow-y-auto bg-[var(--wd-bg-canvas)] px-5 py-7 sm:px-8 lg:px-12 lg:py-9">
-            <div className="mx-auto w-full max-w-[1080px]">{inspectorBody}</div>
-          </main>
-        </>
+    <div className="flex h-screen overflow-hidden bg-[var(--bg)] text-[var(--text)]">
+      {navMode === 'sidebar' && (
+        <Sidebar
+          open={sidebarOpen}
+          activeModuleId={activeModule.id}
+          onSelectModule={selectModule}
+          report={activeTab.report}
+          onBrandClick={() => selectModule('overview')}
+        />
       )}
 
-      {effectiveLayout === 'split' && activeTab.report && (
-        <div
-          ref={splitContainerRef}
-          className="flex min-h-0 flex-1 flex-col overflow-hidden lg:flex-row"
-        >
-          <section
-            style={{ flexBasis: `${splitPercent}%` }}
-            className="flex min-h-[260px] min-w-0 flex-1 flex-col border-b border-[var(--wd-border-subtle)] lg:flex-none lg:border-r lg:border-b-0"
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        <BrowserChrome
+          tabs={tabs}
+          activeTab={activeTab}
+          addressInputRef={addressInputRef}
+          navMode={navMode}
+          onChangeNavMode={setNavMode}
+          onResetDock={() => setDockPos({ x: 0, y: 0 })}
+          onOpenProject={() => selectModule('project')}
+          sidebarOpen={sidebarOpen}
+          onToggleSidebar={() => setSidebarOpen((prev) => !prev)}
+          cdpPort={cdpPort}
+          onCdpPortChange={setCdpPort}
+          onAttachCdp={handleAttachCdp}
+          onSelectTab={setActiveTabId}
+          onCloseTab={handleCloseTab}
+          onNewTab={handleNewTab}
+          onBack={handleBack}
+          onForward={handleForward}
+          onReload={handleReload}
+          onUrlInputChange={(val) => updateTab(activeTab.id, (t) => ({ ...t, urlInput: val }))}
+          onClearUrl={handleClearUrl}
+          onSubmitUrl={handleSubmitAddressBar}
+          isDark={isDark}
+          onToggleTheme={() => setIsDark((prev) => !prev)}
+          onExportJson={handleExportJson}
+          layoutMode={activeTab.layoutMode}
+          onChangeLayoutMode={handleChangeLayoutMode}
+          isPickMode={activeTab.isPickMode}
+          onTogglePickMode={handleTogglePickMode}
+          isMaximized={isMaximized}
+          onMinimizeWindow={handleMinimizeWindow}
+          onToggleMaximize={handleToggleMaximize}
+          onCloseWindow={handleCloseWindow}
+        />
+
+        {effectiveLayout === 'standard' && (
+          <div ref={mainAreaRef} className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+            <main
+              className={`min-h-0 min-w-0 flex-1 overflow-y-auto bg-[var(--bg)] px-6 pt-6 ${
+                navMode === 'dock' ? 'pb-[88px]' : 'pb-6'
+              } ${showStartView ? 'flex items-center justify-center' : ''}`}
+            >
+              <div className="mx-auto w-full max-w-[1040px]">{inspectorBody}</div>
+            </main>
+
+            {navMode === 'dock' && (
+              <FloatingDock
+                activeModuleId={activeModule.id}
+                onSelectModule={selectModule}
+                position={dockPos}
+                onPositionChange={setDockPos}
+                minimized={dockMinimized}
+                onToggleMinimized={() => setDockMinimized((prev) => !prev)}
+                containerRef={mainAreaRef}
+              />
+            )}
+          </div>
+        )}
+
+        {effectiveLayout === 'split' && activeTab.report && (
+          <div
+            ref={splitContainerRef}
+            className="flex min-h-0 flex-1 flex-col overflow-hidden lg:flex-row"
           >
+            <section
+              style={{ flexBasis: `${splitPercent}%` }}
+              className="flex min-h-[260px] min-w-0 flex-1 flex-col border-b border-[var(--line)] lg:flex-none lg:border-r lg:border-b-0"
+            >
+              <InspectPreviewPane
+                report={activeTab.report}
+                selectedElementIndex={activeTab.selectedElementIndex}
+                isPickMode={activeTab.isPickMode}
+                onTogglePickMode={handleTogglePickMode}
+                onSelectElement={(idx) => handleSelectElement(idx)}
+              />
+            </section>
+
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="Resize split screen inspector"
+              onPointerDown={handleSplitPointerDown}
+              onPointerMove={handleSplitPointerMove}
+              onPointerUp={handleSplitPointerUp}
+              onPointerCancel={handleSplitPointerUp}
+              className="hidden w-[5px] shrink-0 cursor-col-resize bg-transparent transition-colors hover:bg-[var(--accent)]/25 lg:block"
+            />
+
+            <section className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[var(--bg)]">
+              <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-5">
+                {inspectorBody}
+              </div>
+            </section>
+          </div>
+        )}
+
+        {effectiveLayout === 'floating' && activeTab.report && (
+          <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
             <InspectPreviewPane
               report={activeTab.report}
               selectedElementIndex={activeTab.selectedElementIndex}
@@ -631,106 +719,67 @@ export default function App() {
               onTogglePickMode={handleTogglePickMode}
               onSelectElement={(idx) => handleSelectElement(idx)}
             />
-          </section>
 
-          <div
-            role="separator"
-            aria-orientation="vertical"
-            aria-label="Resize split screen inspector"
-            onPointerDown={handleSplitPointerDown}
-            onPointerMove={handleSplitPointerMove}
-            onPointerUp={handleSplitPointerUp}
-            onPointerCancel={handleSplitPointerUp}
-            className="hidden w-[5px] shrink-0 cursor-col-resize bg-transparent transition-colors hover:bg-[var(--wd-accent)]/25 lg:block"
-          />
+            <FloatingDevTools
+              title={`WeDebug · ${activeModule.label}`}
+              isPickMode={activeTab.isPickMode}
+              onTogglePickMode={handleTogglePickMode}
+              onDockSplit={() => handleChangeLayoutMode('split')}
+              onCloseFloating={() => handleChangeLayoutMode('standard')}
+            >
+              <div className="min-h-0 flex-1 overflow-y-auto bg-[var(--bg)] p-4">
+                {inspectorBody}
+              </div>
+            </FloatingDevTools>
+          </div>
+        )}
 
-          <section className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[var(--wd-bg-canvas)]">
-            <DevToolsTabs
-              activeModuleId={activeModule.id}
-              onSelectModule={selectModule}
-              report={activeTab.report}
-            />
-            <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-5">
-              {inspectorBody}
-            </div>
-          </section>
-        </div>
-      )}
-
-      {effectiveLayout === 'floating' && activeTab.report && (
-        <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
-          <InspectPreviewPane
-            report={activeTab.report}
-            selectedElementIndex={activeTab.selectedElementIndex}
-            isPickMode={activeTab.isPickMode}
-            onTogglePickMode={handleTogglePickMode}
-            onSelectElement={(idx) => handleSelectElement(idx)}
-          />
-
-          <FloatingDevTools
-            title={`WeDebug · ${activeModule.label}`}
-            isPickMode={activeTab.isPickMode}
-            onTogglePickMode={handleTogglePickMode}
-            onDockSplit={() => handleChangeLayoutMode('split')}
-            onCloseFloating={() => handleChangeLayoutMode('standard')}
-          >
-            <DevToolsTabs
-              activeModuleId={activeModule.id}
-              onSelectModule={selectModule}
-              report={activeTab.report}
-            />
-            <div className="min-h-0 flex-1 overflow-y-auto bg-[var(--wd-bg-canvas)] p-4">
-              {inspectorBody}
-            </div>
-          </FloatingDevTools>
-        </div>
-      )}
-
-      <footer
-        aria-label="Status bar"
-        className="flex h-[24px] shrink-0 items-center justify-between gap-3 border-t border-[var(--wd-border-subtle)] bg-[var(--wd-bg-chrome)] px-3 text-[11px] leading-none"
-      >
-        <div className="flex min-w-0 items-center gap-2">
-          <span className="inline-flex shrink-0 items-center gap-1.5 font-medium text-[var(--wd-text-secondary)]">
-            <span
-              className={`h-1.5 w-1.5 rounded-full ${
-                activeTab.isLoading
-                  ? 'bg-[var(--wd-status-warn)]'
-                  : activeTab.report
-                    ? 'bg-[var(--wd-status-info)]'
-                    : 'bg-[var(--wd-text-muted)]'
-              }`}
-            />
-            {activeTab.isLoading
-              ? 'Inspecting'
-              : activeTab.report
-                ? activeTab.report.source === 'snapshot'
-                  ? 'Snapshot'
-                  : 'Static Scan'
-                : 'Ready'}
-          </span>
-          {activeTab.report && (
-            <span className="truncate font-mono text-[var(--wd-text-muted)]">
-              {extractHostLabel(activeTab.report.finalUrl)}
+        <footer
+          aria-label="Status bar"
+          className="flex h-[24px] shrink-0 items-center justify-between gap-3 border-t border-[var(--line)] bg-[var(--bar)] px-3 text-[11px] leading-none"
+        >
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="inline-flex shrink-0 items-center gap-1.5 font-medium text-[var(--muted)]">
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  activeTab.isLoading
+                    ? 'bg-[var(--wd-status-warn)]'
+                    : activeTab.report
+                      ? 'bg-[var(--accent)]'
+                      : 'bg-[var(--muted)]'
+                }`}
+              />
+              {activeTab.isLoading
+                ? 'Inspecting'
+                : activeTab.report
+                  ? activeTab.report.source === 'snapshot'
+                    ? 'Snapshot'
+                    : 'Static Scan'
+                  : 'Ready'}
             </span>
-          )}
-        </div>
+            {activeTab.report && (
+              <span className="wd-mono truncate text-[var(--muted)]">
+                {extractHostLabel(activeTab.report.finalUrl)}
+              </span>
+            )}
+          </div>
 
-        <div className="flex shrink-0 items-center gap-3 font-mono text-[var(--wd-text-muted)]">
-          {activeTab.report && (
-            <span className="hidden sm:inline">
-              {activeTab.report.statusCode} · {formatMs(activeTab.report.ttfbMs)} · {activeTab.report.domElementCount} nodes
-            </span>
-          )}
-          <span className="text-[var(--wd-text-secondary)]">v{APP_INFO.fullVersion}</span>
-        </div>
-      </footer>
+          <div className="wd-tabular flex shrink-0 items-center gap-3 text-[var(--muted)]">
+            {activeTab.report && (
+              <span className="wd-mono hidden sm:inline">
+                {activeTab.report.statusCode} · {formatMs(activeTab.report.ttfbMs)} · {activeTab.report.domElementCount} nodes
+              </span>
+            )}
+            <span>v{APP_INFO.fullVersion}</span>
+          </div>
+        </footer>
+      </div>
 
       {toastMessage && (
         <div
           role="status"
           aria-live="polite"
-          className="fixed right-5 bottom-9 z-50 rounded-[var(--wd-radius-md)] border border-[var(--wd-border-strong)] bg-[var(--wd-bg-surface)] px-3.5 py-2 text-[12px] font-medium text-[var(--wd-text-primary)] shadow-sm"
+          className="fixed right-5 bottom-9 z-50 rounded-[8px] border border-[var(--line)] bg-[var(--raised)] px-3.5 py-2 text-[12px] font-medium text-[var(--text)]"
         >
           {toastMessage}
         </div>

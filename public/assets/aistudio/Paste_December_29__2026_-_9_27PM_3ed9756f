@@ -1,0 +1,340 @@
+Run cargo build --release --target x86_64-pc-windows-msvc
+    Updating crates.io index
+     Locking 647 packages to highest compatible versions
+      Adding base64 v0.22.1 (available: v0.23.1)
+      Adding generic-array v0.14.7 (available: v0.14.9)
+      Adding reqwest v0.12.28 (available: v0.13.6)
+      Adding scraper v0.22.0 (available: v0.29.0)
+      Adding tokio-tungstenite v0.24.0 (available: v0.30.0)
+ Downloading crates ...
+  Downloaded bitflags v2.13.3
+  Downloaded data-encoding v2.12.0
+  Downloaded hyper-util v0.1.23
+   Compiling bitflags v2.13.3
+   Compiling i-slint-backend-winit v1.19.1
+   Compiling hyper-util v0.1.23
+   Compiling png v0.18.1
+   Compiling harfrust v0.12.0
+   Compiling tiny-skia v0.12.0
+   Compiling usvg v0.49.0
+   Compiling pulldown-cmark v0.13.6
+   Compiling resvg v0.49.0
+   Compiling i-slint-common v1.19.1
+   Compiling parley_engine v0.12.0
+   Compiling parley v0.12.0
+   Compiling image v0.25.10
+   Compiling i-slint-compiler v1.19.1
+   Compiling i-slint-core v1.19.1
+   Compiling winit v0.30.13
+   Compiling keyboard-types v0.8.3
+   Compiling femtovg v0.28.0
+   Compiling glutin v0.32.3
+   Compiling i-slint-renderer-femtovg v1.19.1
+   Compiling glutin-winit v0.5.0
+   Compiling i-slint-renderer-software v1.19.1
+   Compiling muda v0.21.2
+   Compiling accesskit_winit v0.34.3
+   Compiling i-slint-backend-selector v1.19.1
+   Compiling slint-build v1.19.1
+   Compiling data-encoding v2.12.0
+   Compiling tungstenite v0.24.0
+   Compiling selectors v0.26.0
+   Compiling tower-http v0.6.11
+   Compiling hyper-rustls v0.27.11
+   Compiling scraper v0.22.0
+   Compiling reqwest v0.12.28
+   Compiling tokio-tungstenite v0.24.0
+   Compiling slint-macros v1.19.1
+   Compiling wedebug v0.11.0 (D:\a\WeDebug-windows\WeDebug-windows\wedebug-native)
+   Compiling slint v1.19.1
+warning: wedebug@0.11.0: The binding for the property 'is-compact' is part of a binding loop (root.is-compact -> HorizontalLayout -> Rectangle -> HorizontalLayout -> Rectangle -> VerticalLayout -> Rectangle -> root -> root.is-compact)
+warning: wedebug@0.11.0:          Compute 'is-compact' without depending on a size or a position the layout produces, or set an 'x' or a 'y' on 'HorizontalLayout', so its parent stops sizing itself from it
+warning: wedebug@0.11.0:          This was allowed in previous version of Slint, but is deprecated and may cause panic at runtime
+warning: wedebug@0.11.0:    --> D:\a\WeDebug-windows\WeDebug-windows\wedebug-native\ui\main.slint:47:33
+warning: wedebug@0.11.0:     |
+warning: wedebug@0.11.0:  47 |     property <bool> is-compact: root.width < Theme.bp-compact;
+warning: wedebug@0.11.0:     |                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+warning: wedebug@0.11.0:     |
+warning: wedebug@0.11.0: note: setting an 'x' or a 'y' here takes 'HorizontalLayout' out of its parent's size, one way out of the binding loop reported for 'is-compact' at line 47
+warning: wedebug@0.11.0:    --> D:\a\WeDebug-windows\WeDebug-windows\wedebug-native\ui\main.slint:188:25
+warning: wedebug@0.11.0:     |
+warning: wedebug@0.11.0: 188 |                         HorizontalLayout {
+warning: wedebug@0.11.0:     |                         ^^^^^^^^^^^^^^^^^
+warning: wedebug@0.11.0: The binding for the property 'is-compact' is part of a binding loop (root.is-compact -> HorizontalLayout.spacing -> HorizontalLayout -> VerticalLayout -> Rectangle -> VerticalLayout -> Rectangle -> root -> root.is-compact)
+warning: wedebug@0.11.0:          Compute 'is-compact' without depending on a size or a position the layout produces, or set an 'x' or a 'y' on 'VerticalLayout', so its parent stops sizing itself from it
+warning: wedebug@0.11.0:          This was allowed in previous version of Slint, but is deprecated and may cause panic at runtime
+warning: wedebug@0.11.0:    --> D:\a\WeDebug-windows\WeDebug-windows\wedebug-native\ui\main.slint:47:33
+warning: wedebug@0.11.0:     |
+warning: wedebug@0.11.0:  47 |     property <bool> is-compact: root.width < Theme.bp-compact;
+warning: wedebug@0.11.0:     |                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+warning: wedebug@0.11.0: note: setting an 'x' or a 'y' here takes 'VerticalLayout' out of its parent's size, one way out of the binding loop reported for 'is-compact' at line 47
+warning: wedebug@0.11.0:    --> D:\a\WeDebug-windows\WeDebug-windows\wedebug-native\ui\main.slint:293:13
+warning: wedebug@0.11.0:     |
+warning: wedebug@0.11.0: 293 |             VerticalLayout {
+warning: wedebug@0.11.0:     |             ^^^^^^^^^^^^^^^
+warning: wedebug@0.11.0: note: 'spacing' is part of the binding loop reported for 'is-compact' at line 47
+warning: wedebug@0.11.0:    --> D:\a\WeDebug-windows\WeDebug-windows\wedebug-native\ui\main.slint:298:30
+warning: wedebug@0.11.0:     |
+warning: wedebug@0.11.0: 298 |                     spacing: is-compact ? Theme.space-xs : Theme.space-sm;
+warning: wedebug@0.11.0:     |                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+warning: wedebug@0.11.0: The binding for the property 'is-compact' is part of a binding loop (root.is-compact -> VerticalLayout.spacing -> VerticalLayout -> Rectangle -> VerticalLayout -> Rectangle -> root -> root.is-compact)
+warning: wedebug@0.11.0:          Compute 'is-compact' without depending on a size or a position the layout produces, or set an 'x' or a 'y' on 'VerticalLayout', so its parent stops sizing itself from it
+warning: wedebug@0.11.0:          This was allowed in previous version of Slint, but is deprecated and may cause panic at runtime
+warning: wedebug@0.11.0:    --> D:\a\WeDebug-windows\WeDebug-windows\wedebug-native\ui\main.slint:47:33
+warning: wedebug@0.11.0:     |
+warning: wedebug@0.11.0:  47 |     property <bool> is-compact: root.width < Theme.bp-compact;
+warning: wedebug@0.11.0:     |                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+warning: wedebug@0.11.0: note: setting an 'x' or a 'y' here takes 'VerticalLayout' out of its parent's size, one way out of the binding loop reported for 'is-compact' at line 47
+warning: wedebug@0.11.0:    --> D:\a\WeDebug-windows\WeDebug-windows\wedebug-native\ui\main.slint:566:13
+warning: wedebug@0.11.0:     |
+warning: wedebug@0.11.0: 566 |             VerticalLayout {
+warning: wedebug@0.11.0:     |             ^^^^^^^^^^^^^^^
+warning: wedebug@0.11.0: note: 'spacing' is part of the binding loop reported for 'is-compact' at line 47
+warning: wedebug@0.11.0:    --> D:\a\WeDebug-windows\WeDebug-windows\wedebug-native\ui\main.slint:573:26
+warning: wedebug@0.11.0:     |
+warning: wedebug@0.11.0: 573 |                 spacing: is-compact ? Theme.space-md : Theme.space-lg;
+warning: wedebug@0.11.0:     |                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+warning: wedebug@0.11.0: The binding for the property 'is-compact' is part of a binding loop (root.is-compact -> VerticalLayout.padding-left -> VerticalLayout -> Rectangle -> VerticalLayout -> Rectangle -> root -> root.is-compact)
+warning: wedebug@0.11.0:          Compute 'is-compact' without depending on a size or a position the layout produces, or set an 'x' or a 'y' on 'VerticalLayout', so its parent stops sizing itself from it
+warning: wedebug@0.11.0:          This was allowed in previous version of Slint, but is deprecated and may cause panic at runtime
+warning: wedebug@0.11.0:    --> D:\a\WeDebug-windows\WeDebug-windows\wedebug-native\ui\main.slint:47:33
+warning: wedebug@0.11.0:     |
+warning: wedebug@0.11.0:  47 |     property <bool> is-compact: root.width < Theme.bp-compact;
+warning: wedebug@0.11.0:     |                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+warning: wedebug@0.11.0: note: setting an 'x' or a 'y' here takes 'VerticalLayout' out of its parent's size, one way out of the binding loop reported for 'is-compact' at line 47
+warning: wedebug@0.11.0:    --> D:\a\WeDebug-windows\WeDebug-windows\wedebug-native\ui\main.slint:566:13
+warning: wedebug@0.11.0:     |
+warning: wedebug@0.11.0: 566 |             VerticalLayout {
+warning: wedebug@0.11.0:     |             ^^^^^^^^^^^^^^^
+warning: wedebug@0.11.0: note: 'padding-left' is part of the binding loop reported for 'is-compact' at line 47
+warning: wedebug@0.11.0:    --> D:\a\WeDebug-windows\WeDebug-windows\wedebug-native\ui\main.slint:570:31
+warning: wedebug@0.11.0:     |
+warning: wedebug@0.11.0: 570 |                   padding-left: (!is-compact && root.has-report && root.inspect-layout == "split")
+warning: wedebug@0.11.0:     |  _______________________________^
+warning: wedebug@0.11.0: 571 | |                     ? (root.width / 2) + 8px
+warning: wedebug@0.11.0: 572 | |                     : (is-compact ? Theme.space-md : Theme.space-xl);
+warning: wedebug@0.11.0:     | |_____________________________________________________________________^
+warning: wedebug@0.11.0: The binding for the property 'is-compact' is part of a binding loop (root.is-compact -> VerticalLayout.padding-right -> VerticalLayout -> Rectangle -> VerticalLayout -> Rectangle -> root -> root.is-compact)
+warning: wedebug@0.11.0:          Compute 'is-compact' without depending on a size or a position the layout produces, or set an 'x' or a 'y' on 'VerticalLayout', so its parent stops sizing itself from it
+warning: wedebug@0.11.0:          This was allowed in previous version of Slint, but is deprecated and may cause panic at runtime
+warning: wedebug@0.11.0:    --> D:\a\WeDebug-windows\WeDebug-windows\wedebug-native\ui\main.slint:47:33
+warning: wedebug@0.11.0:     |
+warning: wedebug@0.11.0:  47 |     property <bool> is-compact: root.width < Theme.bp-compact;
+warning: wedebug@0.11.0:     |                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+warning: wedebug@0.11.0: note: setting an 'x' or a 'y' here takes 'VerticalLayout' out of its parent's size, one way out of the binding loop reported for 'is-compact' at line 47
+warning: wedebug@0.11.0:    --> D:\a\WeDebug-windows\WeDebug-windows\wedebug-native\ui\main.slint:566:13
+warning: wedebug@0.11.0:     |
+warning: wedebug@0.11.0: 566 |             VerticalLayout {
+warning: wedebug@0.11.0:     |             ^^^^^^^^^^^^^^^
+warning: wedebug@0.11.0: note: 'padding-right' is part of the binding loop reported for 'is-compact' at line 47
+warning: wedebug@0.11.0:    --> D:\a\WeDebug-windows\WeDebug-windows\wedebug-native\ui\main.slint:569:32
+warning: wedebug@0.11.0:     |
+warning: wedebug@0.11.0: 569 |                 padding-right: is-compact ? Theme.space-md : Theme.space-xl;
+warning: wedebug@0.11.0:     |                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+warning: wedebug@0.11.0: The binding for the property 'is-compact' is part of a binding loop (root.is-compact -> VerticalLayout.padding-top -> VerticalLayout -> Rectangle -> VerticalLayout -> Rectangle -> root -> root.is-compact)
+warning: wedebug@0.11.0:          Compute 'is-compact' without depending on a size or a position the layout produces, or set an 'x' or a 'y' on 'VerticalLayout', so its parent stops sizing itself from it
+warning: wedebug@0.11.0:          This was allowed in previous version of Slint, but is deprecated and may cause panic at runtime
+warning: wedebug@0.11.0:    --> D:\a\WeDebug-windows\WeDebug-windows\wedebug-native\ui\main.slint:47:33
+warning: wedebug@0.11.0:     |
+warning: wedebug@0.11.0:  47 |     property <bool> is-compact: root.width < Theme.bp-compact;
+warning: wedebug@0.11.0:     |                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+warning: wedebug@0.11.0: note: setting an 'x' or a 'y' here takes 'VerticalLayout' out of its parent's size, one way out of the binding loop reported for 'is-compact' at line 47
+warning: wedebug@0.11.0:    --> D:\a\WeDebug-windows\WeDebug-windows\wedebug-native\ui\main.slint:566:13
+warning: wedebug@0.11.0:     |
+warning: wedebug@0.11.0: 566 |             VerticalLayout {
+warning: wedebug@0.11.0:     |             ^^^^^^^^^^^^^^^
+warning: wedebug@0.11.0: note: 'padding-top' is part of the binding loop reported for 'is-compact' at line 47
+warning: wedebug@0.11.0:    --> D:\a\WeDebug-windows\WeDebug-windows\wedebug-native\ui\main.slint:567:30
+warning: wedebug@0.11.0:     |
+warning: wedebug@0.11.0: 567 |                 padding-top: is-compact ? Theme.space-md : Theme.space-xl;
+warning: wedebug@0.11.0:     |                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+warning: wedebug@0.11.0: The binding for the property 'is-compact' is part of a binding loop (root.is-compact -> VerticalLayout.padding-bottom -> VerticalLayout -> Rectangle -> VerticalLayout -> Rectangle -> root -> root.is-compact)
+warning: wedebug@0.11.0:          Compute 'is-compact' without depending on a size or a position the layout produces, or set an 'x' or a 'y' on 'VerticalLayout', so its parent stops sizing itself from it
+warning: wedebug@0.11.0:          This was allowed in previous version of Slint, but is deprecated and may cause panic at runtime
+warning: wedebug@0.11.0:    --> D:\a\WeDebug-windows\WeDebug-windows\wedebug-native\ui\main.slint:47:33
+warning: wedebug@0.11.0:     |
+warning: wedebug@0.11.0:  47 |     property <bool> is-compact: root.width < Theme.bp-compact;
+warning: wedebug@0.11.0:     |                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+warning: wedebug@0.11.0: note: setting an 'x' or a 'y' here takes 'VerticalLayout' out of its parent's size, one way out of the binding loop reported for 'is-compact' at line 47
+warning: wedebug@0.11.0:    --> D:\a\WeDebug-windows\WeDebug-windows\wedebug-native\ui\main.slint:566:13
+warning: wedebug@0.11.0:     |
+warning: wedebug@0.11.0: 566 |             VerticalLayout {
+warning: wedebug@0.11.0:     |             ^^^^^^^^^^^^^^^
+warning: wedebug@0.11.0: note: 'padding-bottom' is part of the binding loop reported for 'is-compact' at line 47
+warning: wedebug@0.11.0:    --> D:\a\WeDebug-windows\WeDebug-windows\wedebug-native\ui\main.slint:568:33
+warning: wedebug@0.11.0:     |
+warning: wedebug@0.11.0: 568 |                 padding-bottom: is-compact ? Theme.space-md : Theme.space-xl;
+warning: wedebug@0.11.0:     |                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+error[E0382]: the type `Arc` does not implement `Copy`
+   --> src\main.rs:438:35
+    |
+159 |     let browser_state = Arc::new(Mutex::new(BrowserState::new()));
+    |         ------------- this move could be avoided by cloning the original `Arc`, which is inexpensive
+...
+390 |     window.on_attach_cdp(move || {
+    |                          ------- value moved into closure here
+...
+411 |         let state_cdp_save = Arc::clone(&browser_state);
+    |                                          ------------- variable moved due to use in closure
+...
+438 |     let state_detach = Arc::clone(&browser_state);
+    |                                   ^^^^^^^^^^^^^^ value borrowed here after move
+    |
+    = note: consider using `Arc::clone`
+help: consider cloning the value before moving it into the closure
+    |
+390 ~     let value = browser_state.clone();
+391 ~     window.on_attach_cdp(move || {
+392 |         let port_raw = win_cdp
+...
+411 |         let win_cdp_done = win_cdp.clone();
+412 ~         let state_cdp_save = Arc::clone(&value);
+    |
+
+error[E0382]: the type `Arc` does not implement `Copy`
+   --> src\main.rs:741:37
+    |
+159 |     let browser_state = Arc::new(Mutex::new(BrowserState::new()));
+    |         ------------- this move could be avoided by cloning the original `Arc`, which is inexpensive
+...
+630 |     window.on_attach_cdp_target(move |ws_url, title, url| {
+    |                                 ------------------------- value moved into closure here
+...
+640 |         let state_attach_save = Arc::clone(&browser_state);
+    |                                             ------------- variable moved due to use in closure
+...
+741 |     let state_cdp_pick = Arc::clone(&browser_state);
+    |                                     ^^^^^^^^^^^^^^ value borrowed here after move
+    |
+    = note: consider using `Arc::clone`
+help: consider cloning the value before moving it into the closure
+    |
+630 ~     let value = browser_state.clone();
+631 ~     window.on_attach_cdp_target(move |ws_url, title, url| {
+632 |         let ws = ws_url.to_string();
+...
+640 |         let win_done = win_attach_one.clone();
+641 ~         let state_attach_save = Arc::clone(&value);
+    |
+
+For more information about this error, try `rustc --explain E0382`.
+warning: wedebug@0.11.0: The binding for the property 'is-compact' is part of a binding loop (root.is-compact -> HorizontalLayout -> Rectangle -> HorizontalLayout -> Rectangle -> VerticalLayout -> Rectangle -> root -> root.is-compact)
+warning: wedebug@0.11.0:          Compute 'is-compact' without depending on a size or a position the layout produces, or set an 'x' or a 'y' on 'HorizontalLayout', so its parent stops sizing itself from it
+warning: wedebug@0.11.0:          This was allowed in previous version of Slint, but is deprecated and may cause panic at runtime
+warning: wedebug@0.11.0:    --> D:\a\WeDebug-windows\WeDebug-windows\wedebug-native\ui\main.slint:47:33
+warning: wedebug@0.11.0:     |
+warning: wedebug@0.11.0:  47 |     property <bool> is-compact: root.width < Theme.bp-compact;
+warning: wedebug@0.11.0:     |                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+warning: wedebug@0.11.0:     |
+warning: wedebug@0.11.0: note: setting an 'x' or a 'y' here takes 'HorizontalLayout' out of its parent's size, one way out of the binding loop reported for 'is-compact' at line 47
+warning: wedebug@0.11.0:    --> D:\a\WeDebug-windows\WeDebug-windows\wedebug-native\ui\main.slint:188:25
+warning: wedebug@0.11.0:     |
+warning: wedebug@0.11.0: 188 |                         HorizontalLayout {
+warning: wedebug@0.11.0:     |                         ^^^^^^^^^^^^^^^^^
+warning: wedebug@0.11.0: The binding for the property 'is-compact' is part of a binding loop (root.is-compact -> HorizontalLayout.spacing -> HorizontalLayout -> VerticalLayout -> Rectangle -> VerticalLayout -> Rectangle -> root -> root.is-compact)
+warning: wedebug@0.11.0:          Compute 'is-compact' without depending on a size or a position the layout produces, or set an 'x' or a 'y' on 'VerticalLayout', so its parent stops sizing itself from it
+warning: wedebug@0.11.0:          This was allowed in previous version of Slint, but is deprecated and may cause panic at runtime
+warning: wedebug@0.11.0:    --> D:\a\WeDebug-windows\WeDebug-windows\wedebug-native\ui\main.slint:47:33
+warning: wedebug@0.11.0:     |
+warning: wedebug@0.11.0:  47 |     property <bool> is-compact: root.width < Theme.bp-compact;
+warning: wedebug@0.11.0:     |                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+warning: wedebug@0.11.0: note: setting an 'x' or a 'y' here takes 'VerticalLayout' out of its parent's size, one way out of the binding loop reported for 'is-compact' at line 47
+warning: wedebug@0.11.0:    --> D:\a\WeDebug-windows\WeDebug-windows\wedebug-native\ui\main.slint:293:13
+warning: wedebug@0.11.0:     |
+warning: wedebug@0.11.0: 293 |             VerticalLayout {
+warning: wedebug@0.11.0:     |             ^^^^^^^^^^^^^^^
+warning: wedebug@0.11.0: note: 'spacing' is part of the binding loop reported for 'is-compact' at line 47
+warning: wedebug@0.11.0:    --> D:\a\WeDebug-windows\WeDebug-windows\wedebug-native\ui\main.slint:298:30
+warning: wedebug@0.11.0:     |
+warning: wedebug@0.11.0: 298 |                     spacing: is-compact ? Theme.space-xs : Theme.space-sm;
+warning: wedebug@0.11.0:     |                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+warning: wedebug@0.11.0: The binding for the property 'is-compact' is part of a binding loop (root.is-compact -> VerticalLayout.spacing -> VerticalLayout -> Rectangle -> VerticalLayout -> Rectangle -> root -> root.is-compact)
+warning: wedebug@0.11.0:          Compute 'is-compact' without depending on a size or a position the layout produces, or set an 'x' or a 'y' on 'VerticalLayout', so its parent stops sizing itself from it
+warning: wedebug@0.11.0:          This was allowed in previous version of Slint, but is deprecated and may cause panic at runtime
+warning: wedebug@0.11.0:    --> D:\a\WeDebug-windows\WeDebug-windows\wedebug-native\ui\main.slint:47:33
+warning: wedebug@0.11.0:     |
+warning: wedebug@0.11.0:  47 |     property <bool> is-compact: root.width < Theme.bp-compact;
+warning: wedebug@0.11.0:     |                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+warning: wedebug@0.11.0: note: setting an 'x' or a 'y' here takes 'VerticalLayout' out of its parent's size, one way out of the binding loop reported for 'is-compact' at line 47
+warning: wedebug@0.11.0:    --> D:\a\WeDebug-windows\WeDebug-windows\wedebug-native\ui\main.slint:566:13
+warning: wedebug@0.11.0:     |
+warning: wedebug@0.11.0: 566 |             VerticalLayout {
+warning: wedebug@0.11.0:     |             ^^^^^^^^^^^^^^^
+warning: wedebug@0.11.0: note: 'spacing' is part of the binding loop reported for 'is-compact' at line 47
+warning: wedebug@0.11.0:    --> D:\a\WeDebug-windows\WeDebug-windows\wedebug-native\ui\main.slint:573:26
+warning: wedebug@0.11.0:     |
+warning: wedebug@0.11.0: 573 |                 spacing: is-compact ? Theme.space-md : Theme.space-lg;
+warning: wedebug@0.11.0:     |                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+warning: wedebug@0.11.0: The binding for the property 'is-compact' is part of a binding loop (root.is-compact -> VerticalLayout.padding-left -> VerticalLayout -> Rectangle -> VerticalLayout -> Rectangle -> root -> root.is-compact)
+warning: wedebug@0.11.0:          Compute 'is-compact' without depending on a size or a position the layout produces, or set an 'x' or a 'y' on 'VerticalLayout', so its parent stops sizing itself from it
+warning: wedebug@0.11.0:          This was allowed in previous version of Slint, but is deprecated and may cause panic at runtime
+warning: wedebug@0.11.0:    --> D:\a\WeDebug-windows\WeDebug-windows\wedebug-native\ui\main.slint:47:33
+warning: wedebug@0.11.0:     |
+warning: wedebug@0.11.0:  47 |     property <bool> is-compact: root.width < Theme.bp-compact;
+warning: wedebug@0.11.0:     |                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+warning: wedebug@0.11.0: note: setting an 'x' or a 'y' here takes 'VerticalLayout' out of its parent's size, one way out of the binding loop reported for 'is-compact' at line 47
+warning: wedebug@0.11.0:    --> D:\a\WeDebug-windows\WeDebug-windows\wedebug-native\ui\main.slint:566:13
+warning: wedebug@0.11.0:     |
+warning: wedebug@0.11.0: 566 |             VerticalLayout {
+warning: wedebug@0.11.0:     |             ^^^^^^^^^^^^^^^
+warning: wedebug@0.11.0: note: 'padding-left' is part of the binding loop reported for 'is-compact' at line 47
+warning: wedebug@0.11.0:    --> D:\a\WeDebug-windows\WeDebug-windows\wedebug-native\ui\main.slint:570:31
+warning: wedebug@0.11.0:     |
+warning: wedebug@0.11.0: 570 |                   padding-left: (!is-compact && root.has-report && root.inspect-layout == "split")
+warning: wedebug@0.11.0:     |  _______________________________^
+warning: wedebug@0.11.0: 571 | |                     ? (root.width / 2) + 8px
+warning: wedebug@0.11.0: 572 | |                     : (is-compact ? Theme.space-md : Theme.space-xl);
+warning: wedebug@0.11.0:     | |_____________________________________________________________________^
+warning: wedebug@0.11.0: The binding for the property 'is-compact' is part of a binding loop (root.is-compact -> VerticalLayout.padding-right -> VerticalLayout -> Rectangle -> VerticalLayout -> Rectangle -> root -> root.is-compact)
+warning: wedebug@0.11.0:          Compute 'is-compact' without depending on a size or a position the layout produces, or set an 'x' or a 'y' on 'VerticalLayout', so its parent stops sizing itself from it
+warning: wedebug@0.11.0:          This was allowed in previous version of Slint, but is deprecated and may cause panic at runtime
+warning: wedebug@0.11.0:    --> D:\a\WeDebug-windows\WeDebug-windows\wedebug-native\ui\main.slint:47:33
+warning: wedebug@0.11.0:     |
+warning: wedebug@0.11.0:  47 |     property <bool> is-compact: root.width < Theme.bp-compact;
+warning: wedebug@0.11.0:     |                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+warning: wedebug@0.11.0: note: setting an 'x' or a 'y' here takes 'VerticalLayout' out of its parent's size, one way out of the binding loop reported for 'is-compact' at line 47
+warning: wedebug@0.11.0:    --> D:\a\WeDebug-windows\WeDebug-windows\wedebug-native\ui\main.slint:566:13
+warning: wedebug@0.11.0:     |
+warning: wedebug@0.11.0: 566 |             VerticalLayout {
+warning: wedebug@0.11.0:     |             ^^^^^^^^^^^^^^^
+warning: wedebug@0.11.0: note: 'padding-right' is part of the binding loop reported for 'is-compact' at line 47
+warning: wedebug@0.11.0:    --> D:\a\WeDebug-windows\WeDebug-windows\wedebug-native\ui\main.slint:569:32
+warning: wedebug@0.11.0:     |
+warning: wedebug@0.11.0: 569 |                 padding-right: is-compact ? Theme.space-md : Theme.space-xl;
+warning: wedebug@0.11.0:     |                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+warning: wedebug@0.11.0: The binding for the property 'is-compact' is part of a binding loop (root.is-compact -> VerticalLayout.padding-top -> VerticalLayout -> Rectangle -> VerticalLayout -> Rectangle -> root -> root.is-compact)
+warning: wedebug@0.11.0:          Compute 'is-compact' without depending on a size or a position the layout produces, or set an 'x' or a 'y' on 'VerticalLayout', so its parent stops sizing itself from it
+warning: wedebug@0.11.0:          This was allowed in previous version of Slint, but is deprecated and may cause panic at runtime
+warning: wedebug@0.11.0:    --> D:\a\WeDebug-windows\WeDebug-windows\wedebug-native\ui\main.slint:47:33
+warning: wedebug@0.11.0:     |
+warning: wedebug@0.11.0:  47 |     property <bool> is-compact: root.width < Theme.bp-compact;
+warning: wedebug@0.11.0:     |                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+warning: wedebug@0.11.0: note: setting an 'x' or a 'y' here takes 'VerticalLayout' out of its parent's size, one way out of the binding loop reported for 'is-compact' at line 47
+warning: wedebug@0.11.0:    --> D:\a\WeDebug-windows\WeDebug-windows\wedebug-native\ui\main.slint:566:13
+warning: wedebug@0.11.0:     |
+warning: wedebug@0.11.0: 566 |             VerticalLayout {
+warning: wedebug@0.11.0:     |             ^^^^^^^^^^^^^^^
+warning: wedebug@0.11.0: note: 'padding-top' is part of the binding loop reported for 'is-compact' at line 47
+warning: wedebug@0.11.0:    --> D:\a\WeDebug-windows\WeDebug-windows\wedebug-native\ui\main.slint:567:30
+warning: wedebug@0.11.0:     |
+warning: wedebug@0.11.0: 567 |                 padding-top: is-compact ? Theme.space-md : Theme.space-xl;
+warning: wedebug@0.11.0:     |                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+warning: wedebug@0.11.0: The binding for the property 'is-compact' is part of a binding loop (root.is-compact -> VerticalLayout.padding-bottom -> VerticalLayout -> Rectangle -> VerticalLayout -> Rectangle -> root -> root.is-compact)
+warning: wedebug@0.11.0:          Compute 'is-compact' without depending on a size or a position the layout produces, or set an 'x' or a 'y' on 'VerticalLayout', so its parent stops sizing itself from it
+warning: wedebug@0.11.0:          This was allowed in previous version of Slint, but is deprecated and may cause panic at runtime
+warning: wedebug@0.11.0:    --> D:\a\WeDebug-windows\WeDebug-windows\wedebug-native\ui\main.slint:47:33
+warning: wedebug@0.11.0:     |
+warning: wedebug@0.11.0:  47 |     property <bool> is-compact: root.width < Theme.bp-compact;
+warning: wedebug@0.11.0:     |                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+warning: wedebug@0.11.0: note: setting an 'x' or a 'y' here takes 'VerticalLayout' out of its parent's size, one way out of the binding loop reported for 'is-compact' at line 47
+warning: wedebug@0.11.0:    --> D:\a\WeDebug-windows\WeDebug-windows\wedebug-native\ui\main.slint:566:13
+warning: wedebug@0.11.0:     |
+warning: wedebug@0.11.0: 566 |             VerticalLayout {
+warning: wedebug@0.11.0:     |             ^^^^^^^^^^^^^^^
+warning: wedebug@0.11.0: note: 'padding-bottom' is part of the binding loop reported for 'is-compact' at line 47
+warning: wedebug@0.11.0:    --> D:\a\WeDebug-windows\WeDebug-windows\wedebug-native\ui\main.slint:568:33
+warning: wedebug@0.11.0:     |
+warning: wedebug@0.11.0: 568 |                 padding-bottom: is-compact ? Theme.space-md : Theme.space-xl;
+warning: wedebug@0.11.0:     |                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+error: could not compile `wedebug` (bin "wedebug") due to 2 previous errors
+Error: Process completed with exit code 1.

@@ -35,7 +35,7 @@ export {
 }
 
 export component MainWindow inherits Window {
-    title: "WeDebug — Website Debugger (v0.11.0-beta)";
+    title: "WeDebug — Website Debugger (v0.11.2-beta)";
     icon: @image-url("../assets/app-icon.svg");
     no-frame: true;
     min-width: 480px;
@@ -47,7 +47,7 @@ export component MainWindow inherits Window {
     property <bool> is-compact: root.width < Theme.bp-compact;
 
     // Version & active debugger tab state bridged from Rust
-    in property <string> app-version: "0.11.0-beta";
+    in property <string> app-version: "0.11.2-beta";
     in-out property <bool> is-maximized: false;
     in property <[BrowserTabItem]> browser-tabs: [];
     in property <[string]> recent-urls: [];
@@ -153,6 +153,10 @@ export component MainWindow inherits Window {
     callback pick-preview-point(float, float);
 
     Rectangle {
+        x: 0px;
+        y: 0px;
+        width: 100%;
+        height: 100%;
         border-width: root.is-maximized ? 0px : 1px;
         border-color: Theme.border-subtle;
         background: Theme.bg-surface;
@@ -172,6 +176,7 @@ export component MainWindow inherits Window {
 
                     // Draggable App Brand Area (native smooth Windows drag)
                     Rectangle {
+                        width: is-compact ? 32px : 96px;
                         height: Theme.tabbar-height;
                         horizontal-stretch: 0;
                         background: transparent;
@@ -186,6 +191,10 @@ export component MainWindow inherits Window {
                         }
 
                         HorizontalLayout {
+                            x: 0px;
+                            y: 0px;
+                            width: 100%;
+                            height: 100%;
                             spacing: 6px;
                             padding-left: 6px;
                             padding-right: 8px;
@@ -291,6 +300,10 @@ export component MainWindow inherits Window {
             background: Theme.bg-surface;
 
             VerticalLayout {
+                x: 0px;
+                y: 0px;
+                width: 100%;
+                height: 100%;
                 HorizontalLayout {
                     vertical-stretch: 1;
                     padding-left: Theme.space-sm;
@@ -564,6 +577,10 @@ export component MainWindow inherits Window {
             background: Theme.bg-canvas;
 
             VerticalLayout {
+                x: 0px;
+                y: 0px;
+                width: 100%;
+                height: 100%;
                 padding-top: is-compact ? Theme.space-md : Theme.space-xl;
                 padding-bottom: is-compact ? Theme.space-md : Theme.space-xl;
                 padding-right: is-compact ? Theme.space-md : Theme.space-xl;
@@ -1452,6 +1469,87 @@ export component MainWindow inherits Window {
                     }
                 }
             }
+
+            // Minimal 24px Professional Status Bar
+            Rectangle {
+                height: Theme.statusbar-height;
+                background: Theme.bg-chrome;
+
+                Rectangle {
+                    y: 0px;
+                    height: 1px;
+                    background: Theme.border-subtle;
+                }
+
+                HorizontalLayout {
+                    padding-left: Theme.space-md;
+                    padding-right: Theme.space-md;
+                    spacing: 10px;
+                    alignment: space-between;
+
+                    HorizontalLayout {
+                        spacing: 8px;
+                        alignment: start;
+                        horizontal-stretch: 1;
+                        min-width: 0px;
+
+                        HorizontalLayout {
+                            spacing: 5px;
+                            alignment: start;
+
+                            VerticalLayout {
+                                alignment: center;
+                                Rectangle {
+                                    width: 6px;
+                                    height: 6px;
+                                    border-radius: 3px;
+                                    background: root.cdp-status != "" ? Theme.status-ok : (root.has-report ? Theme.status-info : Theme.text-muted);
+                                }
+                            }
+
+                            Text {
+                                text: root.cdp-status != "" ? "Live CDP" : (root.has-report ? "Static HTTP" : "Ready");
+                                font-family: Theme.font-sans;
+                                font-size: Theme.font-xs;
+                                font-weight: 500;
+                                color: Theme.text-secondary;
+                                vertical-alignment: center;
+                            }
+                        }
+
+                        if root.has-report && root.final-url != "": Text {
+                            text: root.final-url;
+                            font-family: Theme.font-mono;
+                            font-size: Theme.font-xs;
+                            color: Theme.text-muted;
+                            overflow: elide;
+                            horizontal-stretch: 1;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 10px;
+                        alignment: end;
+
+                        if root.has-report && !root.is-compact: Text {
+                            text: root.metric-status + "  ·  " + root.metric-ttfb + "  ·  " + root.metric-elements + " nodes";
+                            font-family: Theme.font-mono;
+                            font-size: Theme.font-xs;
+                            color: Theme.text-muted;
+                            vertical-alignment: center;
+                        }
+
+                        Text {
+                            text: "v" + root.app-version;
+                            font-family: Theme.font-mono;
+                            font-size: Theme.font-xs;
+                            color: Theme.text-secondary;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -1460,7 +1558,7 @@ export component MainWindow inherits Window {
         x: 1px;
         y: Theme.tabbar-height + Theme.navbar-height + Theme.devtabs-height + 2px;
         width: (root.width / 2) - 8px;
-        height: root.height - (Theme.tabbar-height + Theme.navbar-height + Theme.devtabs-height + 4px);
+        height: root.height - (Theme.tabbar-height + Theme.navbar-height + Theme.devtabs-height + Theme.statusbar-height + 4px);
         background: Theme.bg-surface;
         border-width: 1px;
         border-color: Theme.border-strong;

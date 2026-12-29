@@ -36,6 +36,7 @@ export component ActionButton inherits Rectangle {
     border-width: (!enabled || !primary) ? 1px : 0px;
     border-color: Theme.border-subtle;
     opacity: enabled ? 1.0 : 0.72;
+    animate background { duration: 100ms; }
 
     HorizontalLayout {
         padding-left: 10px;
@@ -87,6 +88,7 @@ export component BrowserIconButton inherits Rectangle {
     border-radius: root.button-size / 2;
     background: (root.enabled && touch.has-hover) ? Theme.bg-hover : transparent;
     opacity: root.enabled ? 1.0 : 0.38;
+    animate background { duration: 100ms; }
 
     HorizontalLayout {
         alignment: center;
@@ -119,6 +121,7 @@ export component WindowControlButton inherits Rectangle {
     background: touch.has-hover
         ? (root.danger ? #c42b1c : Theme.bg-hover)
         : transparent;
+    animate background { duration: 100ms; }
 
     HorizontalLayout {
         alignment: center;
@@ -150,14 +153,16 @@ export component BrowserTab inherits Rectangle {
     callback selected(int);
     callback closed(int);
 
-    height: 30px;
+    height: 32px;
     min-width: 112px;
     max-width: 220px;
     horizontal-stretch: 1;
-    border-radius: Theme.radius-md;
+    border-top-left-radius: Theme.radius-md;
+    border-top-right-radius: Theme.radius-md;
     background: root.active
         ? Theme.bg-surface
         : (tab-touch.has-hover ? Theme.bg-hover : transparent);
+    animate background { duration: 100ms; }
 
     tab-touch := TouchArea {
         mouse-cursor: pointer;

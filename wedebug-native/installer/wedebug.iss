@@ -1,9 +1,9 @@
 ; WeDebug Windows Setup Installer Script (Inno Setup 6 — Free & Open Source)
 ; Invoked by .github/workflows/release.yml with:
-;   ISCC.exe /DAppVersion=0.11.0 /DSourceExe="..\target\x86_64-pc-windows-msvc\release\wedebug.exe" /DOutputDir="..\dist" installer\wedebug.iss
+;   ISCC.exe /DAppVersion=0.11.2 /DSourceExe="..\target\x86_64-pc-windows-msvc\release\wedebug.exe" /DOutputDir="..\dist" installer\wedebug.iss
 
 #ifndef AppVersion
-  #define AppVersion "0.11.0"
+  #define AppVersion "0.11.2"
 #endif
 
 #ifndef SourceExe

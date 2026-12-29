@@ -686,11 +686,51 @@ export default function App() {
         </div>
       )}
 
+      <footer
+        aria-label="Status bar"
+        className="flex h-[24px] shrink-0 items-center justify-between gap-3 border-t border-[var(--wd-border-subtle)] bg-[var(--wd-bg-chrome)] px-3 text-[11px] leading-none"
+      >
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="inline-flex shrink-0 items-center gap-1.5 font-medium text-[var(--wd-text-secondary)]">
+            <span
+              className={`h-1.5 w-1.5 rounded-full ${
+                activeTab.isLoading
+                  ? 'bg-[var(--wd-status-warn)]'
+                  : activeTab.report
+                    ? 'bg-[var(--wd-status-info)]'
+                    : 'bg-[var(--wd-text-muted)]'
+              }`}
+            />
+            {activeTab.isLoading
+              ? 'Inspecting'
+              : activeTab.report
+                ? activeTab.report.source === 'snapshot'
+                  ? 'Snapshot'
+                  : 'Static Scan'
+                : 'Ready'}
+          </span>
+          {activeTab.report && (
+            <span className="truncate font-mono text-[var(--wd-text-muted)]">
+              {extractHostLabel(activeTab.report.finalUrl)}
+            </span>
+          )}
+        </div>
+
+        <div className="flex shrink-0 items-center gap-3 font-mono text-[var(--wd-text-muted)]">
+          {activeTab.report && (
+            <span className="hidden sm:inline">
+              {activeTab.report.statusCode} · {formatMs(activeTab.report.ttfbMs)} · {activeTab.report.domElementCount} nodes
+            </span>
+          )}
+          <span className="text-[var(--wd-text-secondary)]">v{APP_INFO.fullVersion}</span>
+        </div>
+      </footer>
+
       {toastMessage && (
         <div
           role="status"
           aria-live="polite"
-          className="fixed right-5 bottom-5 z-50 rounded-[var(--wd-radius-md)] border border-[var(--wd-border-strong)] bg-[var(--wd-bg-surface)] px-3.5 py-2 text-[12px] font-medium text-[var(--wd-text-primary)] shadow-sm"
+          className="fixed right-5 bottom-9 z-50 rounded-[var(--wd-radius-md)] border border-[var(--wd-border-strong)] bg-[var(--wd-bg-surface)] px-3.5 py-2 text-[12px] font-medium text-[var(--wd-text-primary)] shadow-sm"
         >
           {toastMessage}
         </div>

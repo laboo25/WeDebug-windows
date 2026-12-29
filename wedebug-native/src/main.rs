@@ -387,6 +387,7 @@ async fn main() -> Result<(), slint::PlatformError> {
 
     // Attach to local Edge/Chrome/WebView2 remote debugging port (0 MB bundled browser engine)
     let win_cdp = window.as_weak();
+    let state_cdp = Arc::clone(&browser_state);
     window.on_attach_cdp(move || {
         let port_raw = win_cdp
             .upgrade()
@@ -408,7 +409,7 @@ async fn main() -> Result<(), slint::PlatformError> {
             ui.set_cdp_status(format!("Connecting to 127.0.0.1:{}...", port).into());
         }
         let win_cdp_done = win_cdp.clone();
-        let state_cdp_save = Arc::clone(&browser_state);
+        let state_cdp_save = Arc::clone(&state_cdp);
         tokio::spawn(async move {
             let outcome = cdp::attach_and_capture(port).await;
             let _ = slint::invoke_from_event_loop(move || {
@@ -627,6 +628,7 @@ async fn main() -> Result<(), slint::PlatformError> {
 
     // Attach directly to a selected mobile WebView or browser tab target
     let win_attach_one = window.as_weak();
+    let state_attach_one = Arc::clone(&browser_state);
     window.on_attach_cdp_target(move |ws_url, title, url| {
         let ws = ws_url.to_string();
         let t = title.to_string();
@@ -637,7 +639,7 @@ async fn main() -> Result<(), slint::PlatformError> {
             ui.set_cdp_status(format!("Attaching to {}...", t).into());
         }
         let win_done = win_attach_one.clone();
-        let state_attach_save = Arc::clone(&browser_state);
+        let state_attach_save = Arc::clone(&state_attach_one);
         tokio::spawn(async move {
             let outcome = cdp::attach_target_by_ws(&ws, &t, &u).await;
             let _ = slint::invoke_from_event_loop(move || {

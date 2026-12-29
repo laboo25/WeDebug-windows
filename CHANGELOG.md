@@ -5,6 +5,34 @@ Every project update must add or update its corresponding entry in this file and
 
 ---
 
+## `0.11.2-beta` — Fix Rust `E0382` Move Errors & Slint 1.19 Binding Loops
+**Type:** Bug Fix  
+**Release Files:** `WeDebug-v0.11.2-setup-x64.exe` · `WeDebug-v0.11.2-portable-x64.exe`
+
+### Fixed
+- **Windows Release Build Failure (`E0382`) in `wedebug-native/src/main.rs`**: Hoisted `Arc::clone(&browser_state)` outside the `window.on_attach_cdp` and `window.on_attach_cdp_target` closures (lines 390/411 and 630/640) so `browser_state` is no longer moved on first capture.
+- **Slint 1.19 `is-compact` Binding Loop Warnings (`wedebug-native/ui/main.slint`)**: Added explicit `x: 0px; y: 0px; width: 100%; height: 100%;` on the root wrapper `Rectangle`, titlebar brand `HorizontalLayout` (with responsive `width: is-compact ? 32px : 96px`), navbar `VerticalLayout`, and viewport `VerticalLayout` to eliminate every `is-compact` layout feedback loop and prevent runtime panics on newer Slint 1.19.x builds.
+
+### Changed
+- Synced version **`0.11.2-beta`** across `package.json`, `index.html`, `server.ts`, `src/core/version.ts`, `wedebug-native/Cargo.toml`, `wedebug-native/ui/main.slint`, `wedebug-native/installer/wedebug.iss`, `wedebug-native/README.md`, `src/modules/ProjectModule.tsx`, and `beta-version.md`.
+
+---
+
+## `0.11.1-beta` — Lightweight Binary Slimming & Professional UI Polish
+**Type:** Optimization & UI Polish  
+**Release Files:** `WeDebug-v0.11.1-setup-x64.exe` · `WeDebug-v0.11.1-portable-x64.exe`
+
+### Changed
+- **Smaller, Faster Native Binary (`wedebug-native/Cargo.toml`)**: Removed unused `chrono` crate and added **`panic = "abort"`** alongside `opt-level = "z"`, `lto = true`, `codegen-units = 1`, and `strip = true` to trim the release Windows `.exe` size and memory footprint (still 0 MB bundled browser engine).
+- **Leaner Simulator Bundle (`package.json`)**: Removed completely unused `lucide-react` dependency (all icons use lightweight Remix Icon).
+- **Professional Chrome & Micro-Transitions (`wedebug-native/ui/components/reusable.slint`, `ui/styles/global.slint`, `ui/main.slint`, `src/App.tsx`)**:
+  - Updated native `BrowserTab` height (`30px → 32px`) with top-only rounded corners so the active tab blends seamlessly into the navigation toolbar like Edge/Chrome.
+  - Added smooth `100ms` background hover/press transitions on `ActionButton`, `BrowserIconButton`, `WindowControlButton`, and `BrowserTab`.
+  - Added a centralized `Theme.statusbar-height: 24px` token and an ultra-minimal **24px bottom status bar** in both the native app and simulator showing mode (`Live CDP` / `Static HTTP` / `Ready`), host/URL, HTTP status/TTFB/DOM node count, and version; offset Split Screen overlay height and simulator toast accordingly.
+- Synced version **`0.11.1-beta`** across `package.json`, `index.html`, `server.ts`, `src/core/version.ts`, `wedebug-native/Cargo.toml`, `wedebug-native/ui/main.slint`, `wedebug-native/installer/wedebug.iss`, `wedebug-native/README.md`, `src/modules/ProjectModule.tsx`, and `beta-version.md`.
+
+---
+
 ## `0.11.0-beta` — Web Preview, Accurate Elements/Console/Storage & Slint 1.9 Build Fix
 **Type:** New Feature & Bug Fix  
 **Release Files:** `WeDebug-v0.11.0-setup-x64.exe` · `WeDebug-v0.11.0-portable-x64.exe`

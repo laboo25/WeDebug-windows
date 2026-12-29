@@ -1,13 +1,13 @@
 # WeDebug — Beta Version Roadmap (`beta-version.md`)
 
-**Current Version:** `0.11.0-beta`  
-**Previous Version:** `0.10.1-beta`  
+**Current Version:** `0.11.2-beta`  
+**Previous Version:** `0.11.1-beta`  
 **Version Structure:** `major update.add new feature.fix bugs`  
 **GitHub Tag Policy:** Always unique (`v<version>`, automatically appending `-b<run_number>` if that tag already exists remotely)  
 **Main Project:** `wedebug-native/` (Rust + Slint, MIT License)  
 **Release Files (GitHub Release — no workflow artifact upload):**  
-- Setup Installer: `WeDebug-v0.11.0-setup-x64.exe`  
-- Portable Executable: `WeDebug-v0.11.0-portable-x64.exe`
+- Setup Installer: `WeDebug-v0.11.2-setup-x64.exe`  
+- Portable Executable: `WeDebug-v0.11.2-portable-x64.exe`  
 
 ## Beta Phases Status
 
@@ -28,12 +28,24 @@
 | Phase 13 | Native Titlebar, Resize & UI Polish | Complete | Pinned caption controls far-right, frameless 8-edge resize grips, expanded URL omnibox, moved `Pick`/`Split`/`Float` to DevTools strip & `Attach CDP` to `Console`, centered button icons, improved disabled contrast, and shortened tab labels (`0.10.1-beta`). |
 | Phase 14 | Slint 1.9 Win32 Handle Build Fix | Complete | Replaced invalid `unstable-winit-030` feature with stable `raw-window-handle-06` + direct Win32 `ReleaseCapture`/`SendMessageW` for smooth drag & 8-edge resize. |
 | Phase 15 | Web Preview & Accurate DevTools | Complete | Added real Web Preview options (native CDP screenshot + click-to-pick, Edge/Chrome App Window launcher, simulator styled `previewHtml` + Live Site + DOM Map), recursive nested `Elements` tree, safe CDP `Storage` scan, static key refs, and improved `Console` (`0.11.0-beta`). |
+| Phase 16 | Lightweight Binary & Professional Polish | Complete | Removed unused `chrono` and `lucide-react` deps, enabled `panic = "abort"` for smaller Windows `.exe`, added seamless rounded active browser tabs, `100ms` micro-transitions, and a minimal `24px` status bar in both native and simulator (`0.11.1-beta`). |
+| Phase 17 | Rust E0382 & Slint 1.19 Binding Loop Fix | Complete | Hoisted `Arc::clone(&browser_state)` outside `on_attach_cdp` / `on_attach_cdp_target` closures and broke all `is-compact` binding loops in `ui/main.slint` (`0.11.2-beta`). |
 
 ## Version-by-Version Change Log
 
 > Full detailed changelog lives in [`CHANGELOG.md`](./CHANGELOG.md). Every future version update must update both `beta-version.md` and `CHANGELOG.md`.
 
-### `0.11.0-beta` (Current — New Feature & Bug Fix)
+### `0.11.2-beta` (Current — Bug Fix)
+- **Fixed:** Resolved both Rust `E0382` move errors in `wedebug-native/src/main.rs` by cloning `browser_state` before moving into `window.on_attach_cdp` and `window.on_attach_cdp_target`.
+- **Fixed:** Cleared all Slint 1.19 `is-compact` layout binding-loop warnings in `wedebug-native/ui/main.slint` by pinning explicit `x`/`y`/`width`/`height` on the root wrapper, titlebar brand layout (with responsive width), navbar layout, and viewport layout.
+- **Changed:** Bumped all version strings and EXE filenames to `0.11.2`.
+
+### `0.11.1-beta` (Optimization & UI Polish)
+- **Changed:** Removed unused `chrono` crate from `wedebug-native/Cargo.toml` and enabled `panic = "abort"` in `[profile.release]` (alongside `opt-level = "z"`, `lto = true`, `codegen-units = 1`, `strip = true`) to produce a smaller, leaner Windows `.exe`. Removed unused `lucide-react` dependency from `package.json`.
+- **Polished:** Added seamless top-rounded active `BrowserTab` (`32px`), smooth `100ms` hover/press transitions on reusable controls, centralized `Theme.statusbar-height: 24px`, and a minimal `24px` bottom status bar (mode, host/URL, status/TTFB/DOM nodes, version) in both `wedebug-native/` and the simulator; adjusted Split Screen overlay height and toast offset.
+- **Changed:** Bumped all version strings and EXE filenames to `0.11.1`.
+
+### `0.11.0-beta` (New Feature & Bug Fix)
 - **Fixed:** Resolved Slint 1.9 Cargo build error (`unstable-winit-030` removed → switched to stable `raw-window-handle-06` + direct Win32 `ReleaseCapture`/`SendMessageW` drag & 8-edge resize); fixed flat/empty `Elements` nesting & missing `id`/`class`/text preview; fixed CDP `storage_expr` `SecurityError` aborting `IndexedDB`/`Cache`/SW scans; tracked `active_cdp_ws_url` so eval/pick/preview always target the attached tab; added `Network.getCookies` URL fallback; improved static `Storage` key extraction and `Console` error/script counts.
 - **Added:** Native **`Preview`** button + **`Web Preview` | `DOM Map`** Split tabs with live CDP `Page.captureScreenshot` rendering (click preview to pick real element via `DOM.getNodeForLocation`) and **`Open App Window`** (system Edge/Chrome/Brave `--app=<url>`, 0 MB bundled engine). Simulator upgraded with full safe `previewHtml` (`<base href>` injected, scripts stripped), **`Live Site`** iframe with `X-Frame-Options`/CSP detection, **`DOM Map`**, and **`Open`** link.
 - **Changed:** Bumped all version strings and EXE filenames to `0.11.0`.

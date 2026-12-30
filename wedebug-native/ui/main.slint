@@ -39,7 +39,7 @@ export {
 }
 
 export component MainWindow inherits Window {
-    title: "WeDebug — Website Debugger (v0.16.1-beta)";
+    title: "WeDebug — Website Debugger (v0.16.2-beta)";
     icon: @image-url("../assets/app-icon.svg");
     no-frame: true;
     min-width: 720px;
@@ -103,7 +103,7 @@ export component MainWindow inherits Window {
     }
 
     // Version, layout & active debugger tab state bridged from Rust
-    in property <string> app-version: "0.16.1-beta";
+    in property <string> app-version: "0.16.2-beta";
     in-out property <string> nav-mode: "dock";
     in-out property <bool> settings-open: false;
     in-out property <bool> reload-menu-open: false;
@@ -146,8 +146,8 @@ export component MainWindow inherits Window {
     in-out property <length> popup-offset-y: 0px;
     in-out property <bool> float-collapsed: false;
 
-    // Web Preview state ("web" = live CDP screenshot / app window, "dom" = interactive DOM map)
-    in-out property <string> preview-mode: "web";
+    // Web Preview state ("dom" = instant browser-like Page Preview, "web" = live CDP screenshot / app window)
+    in-out property <string> preview-mode: "dom";
     in-out property <bool> has-preview-image: false;
     in property <image> preview-image;
     in-out property <string> preview-note: "";
@@ -1006,25 +1006,10 @@ export component MainWindow inherits Window {
                                         alignment: center;
                                         horizontal-stretch: 0;
                                         ActionButton {
-                                            label: "Web Preview";
+                                            label: "Page Preview";
                                             icon-commands: RemixIcons.eye;
                                             height: 26px;
-                                            min-width: 106px;
-                                            primary: root.preview-mode == "web";
-                                            clicked => {
-                                                root.preview-mode = "web";
-                                                root.set-preview-mode("web");
-                                            }
-                                        }
-                                    }
-
-                                    VerticalLayout {
-                                        alignment: center;
-                                        horizontal-stretch: 0;
-                                        ActionButton {
-                                            label: "DOM Map";
-                                            height: 26px;
-                                            min-width: 78px;
+                                            min-width: 108px;
                                             primary: root.preview-mode == "dom";
                                             clicked => {
                                                 root.preview-mode = "dom";
@@ -1033,22 +1018,41 @@ export component MainWindow inherits Window {
                                         }
                                     }
 
-                                    Rectangle { horizontal-stretch: 1; }
-
-                                    if root.preview-mode == "web": VerticalLayout {
+                                    VerticalLayout {
                                         alignment: center;
                                         horizontal-stretch: 0;
                                         ActionButton {
-                                            label: root.is-preview-busy ? "..." : "Refresh";
+                                            label: "Live Screen";
                                             height: 26px;
-                                            min-width: 66px;
-                                            raised: true;
-                                            enabled: !root.is-preview-busy;
-                                            clicked => { root.capture-preview(); }
+                                            min-width: 88px;
+                                            primary: root.preview-mode == "web";
+                                            clicked => {
+                                                root.preview-mode = "web";
+                                                root.set-preview-mode("web");
+                                            }
                                         }
                                     }
 
-                                    if root.preview-mode == "web": VerticalLayout {
+                                    Rectangle { horizontal-stretch: 1; }
+
+                                    VerticalLayout {
+                                        alignment: center;
+                                        horizontal-stretch: 0;
+                                        ActionButton {
+                                            label: root.is-preview-busy ? "Capturing..." : "Capture";
+                                            height: 26px;
+                                            min-width: 68px;
+                                            raised: true;
+                                            enabled: !root.is-preview-busy;
+                                            clicked => {
+                                                root.preview-mode = "web";
+                                                root.set-preview-mode("web");
+                                                root.capture-preview();
+                                            }
+                                        }
+                                    }
+
+                                    VerticalLayout {
                                         alignment: center;
                                         horizontal-stretch: 0;
                                         ActionButton {
@@ -1092,16 +1096,12 @@ export component MainWindow inherits Window {
 
                             if root.preview-mode == "web": VerticalLayout {
                                 vertical-stretch: 1;
-                                padding: Theme.space-sm;
-                                padding-bottom: (root.nav-mode == "dock" && !root.is-split-active) ? 84px : Theme.space-sm;
-                                spacing: Theme.space-xs;
+                                padding: 0px;
+                                spacing: 0px;
 
                                 if root.has-preview-image: Rectangle {
                                     vertical-stretch: 1;
                                     background: Theme.bg-canvas;
-                                    border-width: 1px;
-                                    border-color: Theme.border-line;
-                                    border-radius: Theme.radius-sm;
                                     clip: true;
 
                                     Image {
@@ -1206,9 +1206,9 @@ export component MainWindow inherits Window {
                                         HorizontalLayout {
                                             alignment: center;
                                             ActionButton {
-                                                label: "Switch to Interactive DOM Map";
+                                                label: "Back to Page Preview";
                                                 height: 28px;
-                                                min-width: 204px;
+                                                min-width: 164px;
                                                 clicked => {
                                                     root.preview-mode = "dom";
                                                     root.set-preview-mode("dom");
@@ -1229,62 +1229,205 @@ export component MainWindow inherits Window {
 
                             if root.preview-mode == "dom": ScrollView {
                                 VerticalLayout {
-                                    padding: Theme.space-sm;
-                                    padding-bottom: (root.nav-mode == "dock" && !root.is-split-active) ? 84px : Theme.space-sm;
-                                    spacing: 2px;
+                                    alignment: start;
+                                    padding-left: Theme.space-lg;
+                                    padding-right: Theme.space-lg;
+                                    padding-top: Theme.space-md;
+                                    padding-bottom: (root.nav-mode == "dock" && !root.is-split-active) ? 76px : Theme.space-lg;
+                                    spacing: Theme.space-md;
 
-                                    for node in root.element-nodes: Rectangle {
-                                        min-height: 28px;
-                                        border-radius: Theme.radius-sm;
-                                        background: node.index == root.selected-element-index
-                                            ? Theme.bg-sel
-                                            : (sp-touch.has-hover ? Theme.bg-fill : transparent);
-                                        border-width: node.index == root.selected-element-index ? 1px : 0px;
-                                        border-color: Theme.accent-blue;
+                                    // Browser-like Instant Page Preview Header
+                                    Rectangle {
+                                        vertical-stretch: 0;
+                                        background: Theme.bg-bar;
+                                        border-width: 1px;
+                                        border-color: Theme.border-line;
+                                        border-radius: Theme.radius-lg;
 
                                         HorizontalLayout {
-                                            padding-left: 8px + node.depth * 12px;
-                                            padding-right: 8px;
-                                            spacing: 6px;
+                                            padding: Theme.space-md;
+                                            spacing: Theme.space-md;
 
-                                            Text {
-                                                text: "<" + node.tag + ">";
-                                                font-family: Theme.font-mono;
-                                                font-size: Theme.font-xs;
-                                                font-weight: 600;
-                                                color: node.index == root.selected-element-index ? Theme.accent-blue : Theme.text-primary;
-                                                vertical-alignment: center;
+                                            VerticalLayout {
+                                                alignment: center;
+                                                horizontal-stretch: 0;
+                                                Rectangle {
+                                                    width: 40px;
+                                                    height: 40px;
+                                                    border-radius: 10px;
+                                                    background: Theme.bg-canvas;
+                                                    border-width: 1px;
+                                                    border-color: Theme.border-line;
+
+                                                    HorizontalLayout {
+                                                        alignment: center;
+                                                        VerticalLayout {
+                                                            alignment: center;
+                                                            RemixIcon {
+                                                                icon-commands: RemixIcons.globe;
+                                                                icon-size: 18px;
+                                                                tint: Theme.accent-blue;
+                                                            }
+                                                        }
+                                                    }
+                                                }
                                             }
 
-                                            Text {
-                                                text: node.attributes;
-                                                font-family: Theme.font-mono;
-                                                font-size: Theme.font-xs;
-                                                color: Theme.text-muted;
-                                                vertical-alignment: center;
+                                            VerticalLayout {
                                                 horizontal-stretch: 1;
-                                                overflow: elide;
+                                                alignment: center;
+                                                spacing: 3px;
+
+                                                Text {
+                                                    text: root.page-title != "" ? root.page-title : root.final-url;
+                                                    font-family: Theme.font-sans;
+                                                    font-size: 17px;
+                                                    font-weight: 700;
+                                                    color: Theme.text-primary;
+                                                    overflow: elide;
+                                                }
+
+                                                HorizontalLayout {
+                                                    spacing: 10px;
+                                                    alignment: start;
+
+                                                    Text {
+                                                        text: root.final-url;
+                                                        font-family: Theme.font-mono;
+                                                        font-size: Theme.font-xs;
+                                                        color: Theme.text-muted;
+                                                        overflow: elide;
+                                                        vertical-alignment: center;
+                                                    }
+
+                                                    Text {
+                                                        text: root.metric-status + " · " + root.metric-ttfb + " · " + root.metric-size + " · " + root.metric-elements + " nodes";
+                                                        font-family: Theme.font-mono;
+                                                        font-size: Theme.font-xs;
+                                                        font-weight: 600;
+                                                        color: root.status-code >= 500 ? Theme.status-error
+                                                            : root.status-code >= 400 ? Theme.status-warn
+                                                            : Theme.status-ok;
+                                                        vertical-alignment: center;
+                                                    }
+                                                }
                                             }
 
-                                            if node.text-preview != "": Text {
-                                                text: node.text-preview;
-                                                font-family: Theme.font-sans;
-                                                font-size: Theme.font-xs;
-                                                color: Theme.text-muted;
-                                                vertical-alignment: center;
-                                                max-width: 120px;
-                                                overflow: elide;
+                                            VerticalLayout {
+                                                alignment: center;
+                                                horizontal-stretch: 0;
+                                                HorizontalLayout {
+                                                    spacing: 6px;
+                                                    ActionButton {
+                                                        label: "Open Live Window";
+                                                        icon-commands: RemixIcons.external-link;
+                                                        height: 28px;
+                                                        min-width: 126px;
+                                                        primary: true;
+                                                        clicked => { root.open-app-preview(); }
+                                                    }
+                                                    ActionButton {
+                                                        label: "Capture Screen";
+                                                        icon-commands: RemixIcons.eye;
+                                                        height: 28px;
+                                                        min-width: 112px;
+                                                        raised: true;
+                                                        clicked => {
+                                                            root.preview-mode = "web";
+                                                            root.set-preview-mode("web");
+                                                            root.capture-preview();
+                                                        }
+                                                    }
+                                                }
                                             }
                                         }
+                                    }
 
-                                        sp-touch := TouchArea {
-                                            x: 0px;
-                                            y: 0px;
-                                            width: 100%;
-                                            height: 100%;
-                                            mouse-cursor: root.is-pick-mode ? crosshair : pointer;
-                                            clicked => {
-                                                root.select-element(node.index, node.selector, node.attributes);
+                                    // Interactive Page Structure (click any element to open Elements popup)
+                                    Rectangle {
+                                        vertical-stretch: 0;
+                                        background: transparent;
+
+                                        VerticalLayout {
+                                            alignment: start;
+                                            spacing: 2px;
+
+                                            HorizontalLayout {
+                                                padding-bottom: 6px;
+                                                alignment: space-between;
+                                                Text {
+                                                    text: "Interactive Page Structure · Click any element to inspect in Popup Modal, or pick any tool on the bottom bar.";
+                                                    font-family: Theme.font-sans;
+                                                    font-size: Theme.font-xs;
+                                                    color: Theme.text-muted;
+                                                    vertical-alignment: center;
+                                                }
+                                            }
+
+                                            for node in root.element-nodes: Rectangle {
+                                                min-height: 30px;
+                                                vertical-stretch: 0;
+                                                border-radius: Theme.radius-sm;
+                                                background: node.index == root.selected-element-index
+                                                    ? Theme.bg-sel
+                                                    : (sp-touch.has-hover ? Theme.bg-fill : transparent);
+                                                border-width: node.index == root.selected-element-index ? 1px : 0px;
+                                                border-color: Theme.accent-blue;
+
+                                                HorizontalLayout {
+                                                    padding-left: 10px + node.depth * 14px;
+                                                    padding-right: 10px;
+                                                    spacing: 8px;
+
+                                                    Text {
+                                                        text: "<" + node.tag + ">";
+                                                        font-family: Theme.font-mono;
+                                                        font-size: Theme.font-xs;
+                                                        font-weight: 600;
+                                                        color: node.index == root.selected-element-index ? Theme.accent-blue : Theme.text-primary;
+                                                        vertical-alignment: center;
+                                                    }
+
+                                                    Text {
+                                                        text: node.attributes;
+                                                        font-family: Theme.font-mono;
+                                                        font-size: Theme.font-xs;
+                                                        color: Theme.text-muted;
+                                                        vertical-alignment: center;
+                                                        horizontal-stretch: 1;
+                                                        overflow: elide;
+                                                    }
+
+                                                    if node.text-preview != "": Text {
+                                                        text: node.text-preview;
+                                                        font-family: Theme.font-sans;
+                                                        font-size: Theme.font-xs;
+                                                        color: Theme.text-primary;
+                                                        vertical-alignment: center;
+                                                        max-width: 240px;
+                                                        overflow: elide;
+                                                    }
+                                                }
+
+                                                sp-touch := TouchArea {
+                                                    x: 0px;
+                                                    y: 0px;
+                                                    width: 100%;
+                                                    height: 100%;
+                                                    mouse-cursor: root.is-pick-mode ? crosshair : pointer;
+                                                    clicked => {
+                                                        root.popup-offset-x = 0px;
+                                                        root.popup-offset-y = 0px;
+                                                        root.select-element(node.index, node.selector, node.attributes);
+                                                    }
+                                                }
+                                            }
+
+                                            if root.element-nodes.length == 0: Text {
+                                                text: "No HTML elements parsed yet. Click Capture Screen or Open Live Window to view the live site.";
+                                                font-family: Theme.font-sans;
+                                                font-size: Theme.font-sm;
+                                                color: Theme.text-muted;
                                             }
                                         }
                                     }
@@ -1393,15 +1536,30 @@ export component MainWindow inherits Window {
                                         }
                                     }
 
-                                    Text {
-                                        text: root.active-tool-label(root.active-module);
-                                        font-family: Theme.font-sans;
-                                        font-size: Theme.font-base;
-                                        font-weight: 600;
-                                        color: Theme.text-primary;
-                                        vertical-alignment: center;
+                                    HorizontalLayout {
                                         horizontal-stretch: 1;
-                                        overflow: elide;
+                                        spacing: 6px;
+                                        alignment: start;
+
+                                        Text {
+                                            text: root.active-tool-label(root.active-module);
+                                            font-family: Theme.font-sans;
+                                            font-size: Theme.font-base;
+                                            font-weight: 600;
+                                            color: Theme.text-primary;
+                                            vertical-alignment: center;
+                                            overflow: elide;
+                                        }
+
+                                        if root.final-url != "": Text {
+                                            text: "· " + root.final-url;
+                                            font-family: Theme.font-mono;
+                                            font-size: Theme.font-xs;
+                                            color: Theme.text-muted;
+                                            vertical-alignment: center;
+                                            horizontal-stretch: 1;
+                                            overflow: elide;
+                                        }
                                     }
 
                                     VerticalLayout {
@@ -1723,8 +1881,8 @@ export component MainWindow inherits Window {
                             }
                         }
 
-                        // Clickable Summary Metric Strip
-                        if root.has-report && !root.is-loading: Rectangle {
+                        // Clickable Summary Metric Strip (shown on Overview in popup modal, or in Split/standard views)
+                        if root.has-report && !root.is-loading && (!root.is-popup-modal || root.active-module == "overview"): Rectangle {
                             min-height: is-compact ? 104px : 52px;
                             vertical-stretch: 0;
                             background: Theme.bg-canvas;
@@ -2621,88 +2779,88 @@ export component MainWindow inherits Window {
                     label: "Overview";
                     icon-commands: RemixIcons.overview;
                     active: root.nav-highlighted && root.active-module == "overview";
-                    clicked => { if (root.has-report) { if (root.is-split-active) { root.active-module = "overview"; } else if (root.is-popup-modal && root.active-module == "overview") { root.inspector-open = false; root.set-inspect-layout("standard"); } else { root.active-module = "overview"; root.inspector-open = true; root.set-inspect-layout("floating"); } } else { root.active-module = "overview"; } root.select-module("overview"); }
+                    clicked => { if (root.has-report) { if (root.is-split-active) { root.active-module = "overview"; } else if (root.is-popup-modal && root.active-module == "overview") { root.inspector-open = false; root.set-inspect-layout("standard"); } else { if (!root.is-popup-modal) { root.popup-offset-x = 0px; root.popup-offset-y = 0px; } root.active-module = "overview"; root.inspector-open = true; root.set-inspect-layout("floating"); } } else { root.active-module = "overview"; } root.select-module("overview"); }
                 }
                 if !root.dock-minimized: DockIconButton {
                     label: "Elements";
                     icon-commands: RemixIcons.elements;
                     active: root.nav-highlighted && root.active-module == "elements";
-                    clicked => { if (root.has-report) { if (root.is-split-active) { root.active-module = "elements"; } else if (root.is-popup-modal && root.active-module == "elements") { root.inspector-open = false; root.set-inspect-layout("standard"); } else { root.active-module = "elements"; root.inspector-open = true; root.set-inspect-layout("floating"); } } else { root.active-module = "elements"; } root.select-module("elements"); }
+                    clicked => { if (root.has-report) { if (root.is-split-active) { root.active-module = "elements"; } else if (root.is-popup-modal && root.active-module == "elements") { root.inspector-open = false; root.set-inspect-layout("standard"); } else { if (!root.is-popup-modal) { root.popup-offset-x = 0px; root.popup-offset-y = 0px; } root.active-module = "elements"; root.inspector-open = true; root.set-inspect-layout("floating"); } } else { root.active-module = "elements"; } root.select-module("elements"); }
                 }
                 if !root.dock-minimized: DockIconButton {
                     label: "Console";
                     icon-commands: RemixIcons.console;
                     active: root.nav-highlighted && root.active-module == "console";
-                    clicked => { if (root.has-report) { if (root.is-split-active) { root.active-module = "console"; } else if (root.is-popup-modal && root.active-module == "console") { root.inspector-open = false; root.set-inspect-layout("standard"); } else { root.active-module = "console"; root.inspector-open = true; root.set-inspect-layout("floating"); } } else { root.active-module = "console"; } root.select-module("console"); }
+                    clicked => { if (root.has-report) { if (root.is-split-active) { root.active-module = "console"; } else if (root.is-popup-modal && root.active-module == "console") { root.inspector-open = false; root.set-inspect-layout("standard"); } else { if (!root.is-popup-modal) { root.popup-offset-x = 0px; root.popup-offset-y = 0px; } root.active-module = "console"; root.inspector-open = true; root.set-inspect-layout("floating"); } } else { root.active-module = "console"; } root.select-module("console"); }
                 }
                 if !root.dock-minimized: DockIconButton {
                     label: "Network";
                     icon-commands: RemixIcons.network;
                     active: root.nav-highlighted && root.active-module == "network";
-                    clicked => { if (root.has-report) { if (root.is-split-active) { root.active-module = "network"; } else if (root.is-popup-modal && root.active-module == "network") { root.inspector-open = false; root.set-inspect-layout("standard"); } else { root.active-module = "network"; root.inspector-open = true; root.set-inspect-layout("floating"); } } else { root.active-module = "network"; } root.select-module("network"); }
+                    clicked => { if (root.has-report) { if (root.is-split-active) { root.active-module = "network"; } else if (root.is-popup-modal && root.active-module == "network") { root.inspector-open = false; root.set-inspect-layout("standard"); } else { if (!root.is-popup-modal) { root.popup-offset-x = 0px; root.popup-offset-y = 0px; } root.active-module = "network"; root.inspector-open = true; root.set-inspect-layout("floating"); } } else { root.active-module = "network"; } root.select-module("network"); }
                 }
                 if !root.dock-minimized: DockIconButton {
                     label: "Cookies";
                     icon-commands: RemixIcons.cookies;
                     active: root.nav-highlighted && root.active-module == "cookies";
-                    clicked => { if (root.has-report) { if (root.is-split-active) { root.active-module = "cookies"; } else if (root.is-popup-modal && root.active-module == "cookies") { root.inspector-open = false; root.set-inspect-layout("standard"); } else { root.active-module = "cookies"; root.inspector-open = true; root.set-inspect-layout("floating"); } } else { root.active-module = "cookies"; } root.select-module("cookies"); }
+                    clicked => { if (root.has-report) { if (root.is-split-active) { root.active-module = "cookies"; } else if (root.is-popup-modal && root.active-module == "cookies") { root.inspector-open = false; root.set-inspect-layout("standard"); } else { if (!root.is-popup-modal) { root.popup-offset-x = 0px; root.popup-offset-y = 0px; } root.active-module = "cookies"; root.inspector-open = true; root.set-inspect-layout("floating"); } } else { root.active-module = "cookies"; } root.select-module("cookies"); }
                 }
                 if !root.dock-minimized: DockIconButton {
                     label: "Storage";
                     icon-commands: RemixIcons.storage;
                     active: root.nav-highlighted && root.active-module == "storage";
-                    clicked => { if (root.has-report) { if (root.is-split-active) { root.active-module = "storage"; } else if (root.is-popup-modal && root.active-module == "storage") { root.inspector-open = false; root.set-inspect-layout("standard"); } else { root.active-module = "storage"; root.inspector-open = true; root.set-inspect-layout("floating"); } } else { root.active-module = "storage"; } root.select-module("storage"); }
+                    clicked => { if (root.has-report) { if (root.is-split-active) { root.active-module = "storage"; } else if (root.is-popup-modal && root.active-module == "storage") { root.inspector-open = false; root.set-inspect-layout("standard"); } else { if (!root.is-popup-modal) { root.popup-offset-x = 0px; root.popup-offset-y = 0px; } root.active-module = "storage"; root.inspector-open = true; root.set-inspect-layout("floating"); } } else { root.active-module = "storage"; } root.select-module("storage"); }
                 }
                 if !root.dock-minimized: DockDivider {}
                 if !root.dock-minimized: DockIconButton {
                     label: "Diagnostics";
                     icon-commands: RemixIcons.diagnostics;
                     active: root.nav-highlighted && root.active-module == "diagnostics";
-                    clicked => { if (root.has-report) { if (root.is-split-active) { root.active-module = "diagnostics"; } else if (root.is-popup-modal && root.active-module == "diagnostics") { root.inspector-open = false; root.set-inspect-layout("standard"); } else { root.active-module = "diagnostics"; root.inspector-open = true; root.set-inspect-layout("floating"); } } else { root.active-module = "diagnostics"; } root.select-module("diagnostics"); }
+                    clicked => { if (root.has-report) { if (root.is-split-active) { root.active-module = "diagnostics"; } else if (root.is-popup-modal && root.active-module == "diagnostics") { root.inspector-open = false; root.set-inspect-layout("standard"); } else { if (!root.is-popup-modal) { root.popup-offset-x = 0px; root.popup-offset-y = 0px; } root.active-module = "diagnostics"; root.inspector-open = true; root.set-inspect-layout("floating"); } } else { root.active-module = "diagnostics"; } root.select-module("diagnostics"); }
                 }
                 if !root.dock-minimized: DockIconButton {
                     label: "Assets & Links";
                     icon-commands: RemixIcons.assets;
                     active: root.nav-highlighted && root.active-module == "assets";
-                    clicked => { if (root.has-report) { if (root.is-split-active) { root.active-module = "assets"; } else if (root.is-popup-modal && root.active-module == "assets") { root.inspector-open = false; root.set-inspect-layout("standard"); } else { root.active-module = "assets"; root.inspector-open = true; root.set-inspect-layout("floating"); } } else { root.active-module = "assets"; } root.select-module("assets"); }
+                    clicked => { if (root.has-report) { if (root.is-split-active) { root.active-module = "assets"; } else if (root.is-popup-modal && root.active-module == "assets") { root.inspector-open = false; root.set-inspect-layout("standard"); } else { if (!root.is-popup-modal) { root.popup-offset-x = 0px; root.popup-offset-y = 0px; } root.active-module = "assets"; root.inspector-open = true; root.set-inspect-layout("floating"); } } else { root.active-module = "assets"; } root.select-module("assets"); }
                 }
                 if !root.dock-minimized: DockIconButton {
                     label: "Performance";
                     icon-commands: RemixIcons.performance;
                     active: root.nav-highlighted && root.active-module == "performance";
-                    clicked => { if (root.has-report) { if (root.is-split-active) { root.active-module = "performance"; } else if (root.is-popup-modal && root.active-module == "performance") { root.inspector-open = false; root.set-inspect-layout("standard"); } else { root.active-module = "performance"; root.inspector-open = true; root.set-inspect-layout("floating"); } } else { root.active-module = "performance"; } root.select-module("performance"); }
+                    clicked => { if (root.has-report) { if (root.is-split-active) { root.active-module = "performance"; } else if (root.is-popup-modal && root.active-module == "performance") { root.inspector-open = false; root.set-inspect-layout("standard"); } else { if (!root.is-popup-modal) { root.popup-offset-x = 0px; root.popup-offset-y = 0px; } root.active-module = "performance"; root.inspector-open = true; root.set-inspect-layout("floating"); } } else { root.active-module = "performance"; } root.select-module("performance"); }
                 }
                 if !root.dock-minimized: DockDivider {}
                 if !root.dock-minimized: DockIconButton {
                     label: "React Toolkit";
                     icon-commands: RemixIcons.react-toolkit;
                     active: root.nav-highlighted && root.active-module == "react-toolkit";
-                    clicked => { if (root.has-report) { if (root.is-split-active) { root.active-module = "react-toolkit"; } else if (root.is-popup-modal && root.active-module == "react-toolkit") { root.inspector-open = false; root.set-inspect-layout("standard"); } else { root.active-module = "react-toolkit"; root.inspector-open = true; root.set-inspect-layout("floating"); } } else { root.active-module = "react-toolkit"; } root.select-module("react-toolkit"); }
+                    clicked => { if (root.has-report) { if (root.is-split-active) { root.active-module = "react-toolkit"; } else if (root.is-popup-modal && root.active-module == "react-toolkit") { root.inspector-open = false; root.set-inspect-layout("standard"); } else { if (!root.is-popup-modal) { root.popup-offset-x = 0px; root.popup-offset-y = 0px; } root.active-module = "react-toolkit"; root.inspector-open = true; root.set-inspect-layout("floating"); } } else { root.active-module = "react-toolkit"; } root.select-module("react-toolkit"); }
                 }
                 if !root.dock-minimized: DockIconButton {
                     label: "Redux Toolkit";
                     icon-commands: RemixIcons.redux-toolkit;
                     active: root.nav-highlighted && root.active-module == "redux-toolkit";
-                    clicked => { if (root.has-report) { if (root.is-split-active) { root.active-module = "redux-toolkit"; } else if (root.is-popup-modal && root.active-module == "redux-toolkit") { root.inspector-open = false; root.set-inspect-layout("standard"); } else { root.active-module = "redux-toolkit"; root.inspector-open = true; root.set-inspect-layout("floating"); } } else { root.active-module = "redux-toolkit"; } root.select-module("redux-toolkit"); }
+                    clicked => { if (root.has-report) { if (root.is-split-active) { root.active-module = "redux-toolkit"; } else if (root.is-popup-modal && root.active-module == "redux-toolkit") { root.inspector-open = false; root.set-inspect-layout("standard"); } else { if (!root.is-popup-modal) { root.popup-offset-x = 0px; root.popup-offset-y = 0px; } root.active-module = "redux-toolkit"; root.inspector-open = true; root.set-inspect-layout("floating"); } } else { root.active-module = "redux-toolkit"; } root.select-module("redux-toolkit"); }
                 }
                 if !root.dock-minimized: DockIconButton {
                     label: "Lightroom Tools";
                     icon-commands: RemixIcons.lightroom-tools;
                     active: root.nav-highlighted && root.active-module == "lightroom-tools";
-                    clicked => { if (root.has-report) { if (root.is-split-active) { root.active-module = "lightroom-tools"; } else if (root.is-popup-modal && root.active-module == "lightroom-tools") { root.inspector-open = false; root.set-inspect-layout("standard"); } else { root.active-module = "lightroom-tools"; root.inspector-open = true; root.set-inspect-layout("floating"); } } else { root.active-module = "lightroom-tools"; } root.select-module("lightroom-tools"); }
+                    clicked => { if (root.has-report) { if (root.is-split-active) { root.active-module = "lightroom-tools"; } else if (root.is-popup-modal && root.active-module == "lightroom-tools") { root.inspector-open = false; root.set-inspect-layout("standard"); } else { if (!root.is-popup-modal) { root.popup-offset-x = 0px; root.popup-offset-y = 0px; } root.active-module = "lightroom-tools"; root.inspector-open = true; root.set-inspect-layout("floating"); } } else { root.active-module = "lightroom-tools"; } root.select-module("lightroom-tools"); }
                 }
                 if !root.dock-minimized: DockDivider {}
                 if !root.dock-minimized: DockIconButton {
                     label: "Server & Runtime";
                     icon-commands: RemixIcons.server-debug;
                     active: root.nav-highlighted && root.active-module == "server-debug";
-                    clicked => { if (root.has-report) { if (root.is-split-active) { root.active-module = "server-debug"; } else if (root.is-popup-modal && root.active-module == "server-debug") { root.inspector-open = false; root.set-inspect-layout("standard"); } else { root.active-module = "server-debug"; root.inspector-open = true; root.set-inspect-layout("floating"); } } else { root.active-module = "server-debug"; } root.select-module("server-debug"); }
+                    clicked => { if (root.has-report) { if (root.is-split-active) { root.active-module = "server-debug"; } else if (root.is-popup-modal && root.active-module == "server-debug") { root.inspector-open = false; root.set-inspect-layout("standard"); } else { if (!root.is-popup-modal) { root.popup-offset-x = 0px; root.popup-offset-y = 0px; } root.active-module = "server-debug"; root.inspector-open = true; root.set-inspect-layout("floating"); } } else { root.active-module = "server-debug"; } root.select-module("server-debug"); }
                 }
                 if !root.dock-minimized: DockIconButton {
                     label: "Remote";
                     icon-commands: RemixIcons.remote;
                     active: root.nav-highlighted && root.active-module == "remote";
-                    clicked => { if (root.has-report) { if (root.is-split-active) { root.active-module = "remote"; } else if (root.is-popup-modal && root.active-module == "remote") { root.inspector-open = false; root.set-inspect-layout("standard"); } else { root.active-module = "remote"; root.inspector-open = true; root.set-inspect-layout("floating"); } } else { root.active-module = "remote"; } root.select-module("remote"); }
+                    clicked => { if (root.has-report) { if (root.is-split-active) { root.active-module = "remote"; } else if (root.is-popup-modal && root.active-module == "remote") { root.inspector-open = false; root.set-inspect-layout("standard"); } else { if (!root.is-popup-modal) { root.popup-offset-x = 0px; root.popup-offset-y = 0px; } root.active-module = "remote"; root.inspector-open = true; root.set-inspect-layout("floating"); } } else { root.active-module = "remote"; } root.select-module("remote"); }
                 }
                 if !root.dock-minimized: DockDivider {}
                 if !root.dock-minimized: DockIconButton {

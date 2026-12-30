@@ -628,13 +628,25 @@ fn trigger_inspection(
                     }
                 }
             }
+            let cdp_ws = guard.active_cdp_ws_url.clone();
             if let Some(url) = recent_to_record {
                 guard.record_recent(url);
             }
+            let cdp_attached = cdp_ws.is_some();
             if let Some(ui) = ui_weak.upgrade() {
                 sync_browser_ui(&ui, &registry, &guard);
+                if cdp_attached {
+                    ui.set_preview_mode("web".into());
+                } else {
+                    ui.set_preview_mode("dom".into());
+                }
                 if hard_reload {
                     ui.set_status_summary("Hard reloaded (cache bypassed)".into());
+                }
+            }
+            if cdp_attached {
+                if let Some(ui) = ui_weak.upgrade() {
+                    ui.invoke_capture_preview();
                 }
             }
         });

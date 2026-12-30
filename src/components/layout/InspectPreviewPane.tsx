@@ -281,24 +281,32 @@ export function InspectPreviewPane({
         </div>
       </div>
 
-      {/* Live Preview Canvas */}
+      {/* Live Preview Canvas (full-bleed like a browser on desktop, framed on tablet/mobile) */}
       <div
-        className={`flex min-h-0 flex-1 flex-col overflow-auto p-3 sm:p-4 ${
-          dockVisible ? 'pb-[64px]' : ''
+        className={`flex min-h-0 flex-1 flex-col overflow-auto ${
+          viewport === 'desktop' ? 'bg-[var(--bg)]' : `bg-[var(--bar)] p-3 sm:p-4 ${dockVisible ? 'pb-[68px]' : ''}`
         } ${isPickMode ? 'cursor-crosshair' : ''}`}
         onMouseLeave={() => setHoveredIndex(null)}
       >
         <div
           className={`mx-auto flex w-full flex-1 flex-col transition-[max-width] duration-200 ${getViewportWidthClass(viewport)}`}
         >
-          <div className="flex min-h-[420px] flex-1 flex-col overflow-hidden rounded-[10px] border border-[var(--line)] bg-[var(--bg)]">
-            {/* Minimal Viewport Header */}
-            <div className="flex h-[32px] shrink-0 items-center justify-between gap-2 border-b border-[var(--line)] bg-[var(--bar)] px-3 text-[11px] text-[var(--muted)]">
-              <span className="wd-mono truncate">{report.finalUrl}</span>
-              <span className="wd-mono shrink-0">
-                {viewport === 'mobile' ? '375px' : viewport === 'tablet' ? '768px' : 'Fluid'}
-              </span>
-            </div>
+          <div
+            className={`flex flex-1 flex-col overflow-hidden bg-[var(--bg)] ${
+              viewport === 'desktop'
+                ? 'min-h-0'
+                : 'min-h-[420px] rounded-[10px] border border-[var(--line)]'
+            }`}
+          >
+            {/* Show device frame header only in Tablet / Mobile responsive preview */}
+            {viewport !== 'desktop' && (
+              <div className="flex h-[30px] shrink-0 items-center justify-between gap-2 border-b border-[var(--line)] bg-[var(--bar)] px-3 text-[11px] text-[var(--muted)]">
+                <span className="wd-mono truncate">{report.finalUrl}</span>
+                <span className="wd-mono shrink-0">
+                  {viewport === 'mobile' ? '375px' : '768px'}
+                </span>
+              </div>
+            )}
 
             {source === 'dom' ? (
               nestedTree.length === 0 ? (
@@ -306,7 +314,11 @@ export function InspectPreviewPane({
                   No parsed HTML elements available for interactive picking.
                 </p>
               ) : (
-                <div className="flex-1 space-y-2 overflow-auto p-3">
+                <div
+                  className={`flex-1 space-y-2 overflow-auto p-3 sm:p-4 ${
+                    dockVisible ? 'pb-[72px]' : ''
+                  }`}
+                >
                   {nestedTree.map(renderVisualNode)}
                 </div>
               )
@@ -351,8 +363,9 @@ export function InspectPreviewPane({
         </div>
       </div>
 
-      {/* Bottom Live Selection & Hover Readout Bar */}
-      <div className="flex h-[32px] shrink-0 items-center justify-between gap-3 border-t border-[var(--wd-border-subtle)] bg-[var(--wd-bg-surface)] px-3 text-[11px]">
+      {/* Bottom Live Selection & Hover Readout Bar (shown in Split/Sidebar modes without floated bar) */}
+      {!dockVisible && (
+        <div className="flex h-[32px] shrink-0 items-center justify-between gap-3 border-t border-[var(--wd-border-subtle)] bg-[var(--wd-bg-surface)] px-3 text-[11px]">
         <div className="flex min-w-0 items-center gap-2">
           <span className="shrink-0 font-medium text-[var(--wd-text-muted)]">
             {activeHover ? 'Hover' : activeSelected ? 'Selected' : isPickMode ? 'Pick Mode' : 'Preview'}
@@ -376,7 +389,8 @@ export function InspectPreviewPane({
               ? 'Live remote iframe'
               : 'Zero-JS DOM canvas'}
         </span>
-      </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -577,9 +577,12 @@ export default function App() {
         </div>
       )}
 
-      {activeTab.report && activeModule.group === 'Inspector' && !activeTab.isLoading && (
-        <MetricStrip items={metrics} />
-      )}
+      {activeTab.report &&
+        activeModule.group === 'Inspector' &&
+        !activeTab.isLoading &&
+        (effectiveLayout !== 'floating' || activeModule.id === 'overview') && (
+          <MetricStrip items={metrics} />
+        )}
 
       {activeTab.isLoading && activeModule.requiresReport ? (
         <SkeletonRows rows={7} />

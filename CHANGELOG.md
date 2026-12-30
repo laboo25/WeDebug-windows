@@ -5,6 +5,23 @@ Every project update must add or update its corresponding entry in this file and
 
 ---
 
+## `0.16.2-beta` — Browser-Like Instant Preview, Floated Bar & Direct Tool Popup Modal
+**Type:** UX Fix / Preview Workflow Polish  
+**Release Files:** `WeDebug-v0.16.2-setup-x64.exe` · `WeDebug-v0.16.2-portable-x64.exe`
+
+### Added & Changed
+- **Instant Browser-Like Preview on URL Hit (`wedebug-native/src/main.rs`, `ui/main.slint`)**:
+  - Hitting a URL now immediately displays a real preview instead of an empty placeholder box: if CDP is already attached it switches to **Live Screen** and auto-captures a fresh screenshot; otherwise it opens **Page Preview** showing the page title, final URL, HTTP status badge, TTFB/size/DOM metrics, quick `Open Live Window` & `Capture Screen` actions, and the full interactive clickable page structure.
+  - Updated preview viewport to be full-bleed edge-to-edge in both **Page Preview** and **Live Screen**, with scroll clearance behind the floated bar (`76px`).
+- **Floated Bar & Direct Relative Popup Modal (`wedebug-native/ui/main.slint`, `src/App.tsx`, `src/components/layout/FloatingDevTools.tsx`)**:
+  - Clicking any tool icon on the floated bar inside the Preview window resets fresh modal offset to dead-center directly above the bar, displays the active tool title + `· <final-url>` subtitle in the modal header, and switches seamlessly when clicking other tools (or toggles closed on repeat click).
+  - Scoped the summary Metric Strip inside the popup modal to **`Overview`** only (in both native Slint and simulator), so clicking **`Console`**, **`Elements`**, **`Network`**, **`Cookies`**, **`Diagnostics`**, etc. opens directly to that tool's data with maximum space.
+- **Full-Bleed Browser Preview in Simulator (`src/components/layout/InspectPreviewPane.tsx`, `FloatingDevTools.tsx`)**:
+  - Removed nested outer box borders/padding in fluid desktop mode (keeping device frame headers only for Tablet `768px` and Mobile `375px`), hid the redundant bottom readout bar when the floated bar is visible, widened the default popup modal (`820×460px`), and added `topClearance = 46px` so the popup never overlaps the preview toolbar.
+- **Version Sync**: Bumped version **`0.16.2-beta`** across `package.json`, `index.html`, `server.ts`, `src/core/version.ts`, `wedebug-native/Cargo.toml`, `wedebug-native/ui/main.slint`, `wedebug-native/installer/wedebug.iss`, `wedebug-native/README.md`, and `beta-version.md`.
+
+---
+
 ## `0.16.1-beta` — Full UI Layout Polish & Screenshot Alignment Fixes
 **Type:** Bug Fix / UI Polish  
 **Release Files:** `WeDebug-v0.16.1-setup-x64.exe` · `WeDebug-v0.16.1-portable-x64.exe`

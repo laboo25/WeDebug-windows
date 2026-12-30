@@ -15,8 +15,8 @@ export interface FloatingDevToolsProps {
   children: ReactNode;
 }
 
-const DEFAULT_WIDTH = 720;
-const DEFAULT_HEIGHT = 440;
+const DEFAULT_WIDTH = 820;
+const DEFAULT_HEIGHT = 460;
 const MIN_WIDTH = 360;
 const MIN_HEIGHT = 240;
 const EDGE_PAD = 12;
@@ -87,15 +87,16 @@ export function FloatingDevTools({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [onClose]);
 
+  const topClearance = 46;
   const dockClearance = navMode === 'dock' ? 64 : 18;
   const maxWidth = Math.max(MIN_WIDTH, bounds.w - EDGE_PAD * 2);
-  const maxHeight = Math.max(MIN_HEIGHT, bounds.h - dockClearance - EDGE_PAD * 2);
+  const maxHeight = Math.max(MIN_HEIGHT, bounds.h - dockClearance - topClearance - 8);
 
   const modalWidth = Math.min(size.w, maxWidth);
   const modalHeight = Math.min(size.h, maxHeight);
 
   const maxOffsetX = Math.max(0, (bounds.w - modalWidth) / 2 - EDGE_PAD);
-  const minOffsetY = -Math.max(0, bounds.h - dockClearance - (collapsed ? 42 : modalHeight) - EDGE_PAD);
+  const minOffsetY = -Math.max(0, bounds.h - dockClearance - topClearance - (collapsed ? 42 : modalHeight));
   const maxOffsetY = navMode === 'dock' ? 0 : Math.max(0, dockClearance - EDGE_PAD);
 
   const clampedX = Math.round(Math.min(maxOffsetX, Math.max(-maxOffsetX, offset.x)));

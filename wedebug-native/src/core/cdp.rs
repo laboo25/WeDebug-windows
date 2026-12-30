@@ -1,7 +1,9 @@
 use std::collections::HashMap;
 use std::path::Path;
 use std::process::Command;
-use std::time::Duration;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+#[cfg(target_os = "windows")]
+use std::os::windows::process::CommandExt;
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use futures_util::{SinkExt, StreamExt};
 use image::ImageFormat;
@@ -871,7 +873,16 @@ pub async fn capture_screenshot_via_cdp(
     let png_bytes = STANDARD
         .decode(encoded.as_bytes())
         .map_err(|e| format!("Failed decoding CDP screenshot: {}", e))?;
-    let decoded = image::load_from_memory_with_format(&png_bytes, ImageFormat::Png)
+    decode_png_preview(&png_bytes, viewport_width, viewport_height, resolved_url)
+}
+
+fn decode_png_preview(
+    png_bytes: &[u8],
+    viewport_width: f64,
+    viewport_height: f64,
+    target_url: String,
+) -> Result<PreviewScreenshot, String> {
+    let decoded = image::load_from_memory_with_format(png_bytes, ImageFormat::Png)
         .map_err(|e| format!("Failed reading PNG preview: {}", e))?
         .into_rgba8();
 
@@ -880,10 +891,130 @@ pub async fn capture_screenshot_via_cdp(
         rgba: decoded.into_raw(),
         width,
         height,
-        viewport_width,
-        viewport_height,
-        target_url: resolved_url,
+        viewport_width: if viewport_width > 0.0 { viewport_width } else { width as f64 },
+        viewport_height: if viewport_height > 0.0 { viewport_height } else { height as f64 },
+        target_url,
     })
+}
+
+fn system_browser_candidates() -> &'static [&'static str] {
+    if cfg!(windows) {
+        &[
+            r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+            r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+            r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+            r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+            r"C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe",
+            "msedge.exe",
+            "chrome.exe",
+            "brave.exe",
+        ]
+    } else {
+        &["google-chrome", "chromium", "microsoft-edge", "brave-browser"]
+    }
+}
+
+/// Captures a real rendered webpage PNG silently in the background using the user's
+/// already-installed system browser (Edge / Chrome / Brave) in headless mode —
+/// zero bundled browser engine and zero visible popup windows.
+pub async fn capture_headless_screenshot(url: &str) -> Result<PreviewScreenshot, String> {
+    let parsed = Url::parse(url.trim())
+        .map_err(|_| "Enter a valid http:// or https:// URL first.".to_string())?;
+    if !matches!(parsed.scheme(), "http" | "https") {
+        return Err("Only http:// and https:// URLs can be previewed.".into());
+    }
+    let target_url = parsed.to_string();
+
+    tokio::task::spawn_blocking(move || {
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let tmp_root = std::env::temp_dir().join(format!("wedebug-preview-{}", stamp));
+        let profile_dir = tmp_root.join("profile");
+        let shot_path = tmp_root.join("preview.png");
+        let _ = std::fs::create_dir_all(&profile_dir);
+
+        let result = (|| -> Result<PreviewScreenshot, String> {
+            let mut last_err = String::new();
+            let mut spawned_ok = false;
+
+            for bin in system_browser_candidates() {
+                let is_abs = bin.contains('\\') || bin.contains('/');
+                if is_abs && !Path::new(bin).exists() {
+                    continue;
+                }
+
+                let mut cmd = Command::new(bin);
+                cmd.args([
+                    "--headless=new",
+                    "--disable-gpu",
+                    "--no-first-run",
+                    "--no-default-browser-check",
+                    "--disable-background-networking",
+                    "--disable-extensions",
+                    "--hide-scrollbars",
+                    "--window-size=1280,800",
+                    "--virtual-time-budget=4500",
+                ]);
+                cmd.arg(format!("--user-data-dir={}", profile_dir.display()));
+                cmd.arg(format!("--screenshot={}", shot_path.display()));
+                cmd.arg(&target_url);
+
+                #[cfg(target_os = "windows")]
+                {
+                    // CREATE_NO_WINDOW prevents any console flash during background capture
+                    cmd.creation_flags(0x0800_0000);
+                }
+
+                match cmd.spawn() {
+                    Ok(mut child) => {
+                        spawned_ok = true;
+                        let deadline = Instant::now() + Duration::from_secs(15);
+                        loop {
+                            match child.try_wait() {
+                                Ok(Some(_)) => break,
+                                Ok(None) if Instant::now() < deadline => {
+                                    std::thread::sleep(Duration::from_millis(120));
+                                }
+                                Ok(None) => {
+                                    let _ = child.kill();
+                                    let _ = child.wait();
+                                    break;
+                                }
+                                Err(err) => {
+                                    last_err = format!("Preview process error: {}", err);
+                                    break;
+                                }
+                            }
+                        }
+
+                        if let Ok(bytes) = std::fs::read(&shot_path) {
+                            if !bytes.is_empty() {
+                                return decode_png_preview(&bytes, 1280.0, 800.0, target_url.clone());
+                            }
+                        }
+                        last_err = "Headless browser finished without writing a preview screenshot.".into();
+                        break;
+                    }
+                    Err(err) => {
+                        last_err = format!("Could not launch {}: {}", bin, err);
+                    }
+                }
+            }
+
+            if !spawned_ok && last_err.is_empty() {
+                Err("No system browser (Edge, Chrome, or Brave) found for live preview.".into())
+            } else {
+                Err(last_err)
+            }
+        })();
+
+        let _ = std::fs::remove_dir_all(&tmp_root);
+        result
+    })
+    .await
+    .map_err(|e| format!("Preview capture task failed: {}", e))?
 }
 
 /// Clicks directly on a normalized point `(0..1, 0..1)` of the Web Preview screenshot
@@ -982,25 +1113,10 @@ pub fn launch_app_preview_window(url: &str, port: u16) -> Result<String, String>
         return Err("Only http:// and https:// URLs can be opened in App Preview mode.".into());
     }
 
-    let candidates: &[&str] = if cfg!(windows) {
-        &[
-            r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
-            r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
-            r"C:\Program Files\Google\Chrome\Application\chrome.exe",
-            r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
-            r"C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe",
-            "msedge.exe",
-            "chrome.exe",
-            "brave.exe",
-        ]
-    } else {
-        &["google-chrome", "chromium", "microsoft-edge", "brave-browser"]
-    };
-
     let app_arg = format!("--app={}", parsed.as_str());
     let port_arg = format!("--remote-debugging-port={}", port);
 
-    for bin in candidates {
+    for bin in system_browser_candidates() {
         let is_abs = bin.contains('\\') || bin.contains('/');
         if is_abs && !Path::new(bin).exists() {
             continue;

@@ -25,6 +25,7 @@ import {
     SectionHeading,
     KeyValueRow,
     DiagnosticRow,
+    ConsoleLineRow,
 } from "components/reusable.slint";
 
 export {
@@ -39,7 +40,7 @@ export {
 }
 
 export component MainWindow inherits Window {
-    title: "WeDebug — Website Debugger (v0.16.3-beta)";
+    title: "WeDebug — Website Debugger (v0.16.6-beta)";
     icon: @image-url("../assets/app-icon.svg");
     no-frame: true;
     min-width: 720px;
@@ -103,7 +104,7 @@ export component MainWindow inherits Window {
     }
 
     // Version, layout & active debugger tab state bridged from Rust
-    in property <string> app-version: "0.16.3-beta";
+    in property <string> app-version: "0.16.6-beta";
     in-out property <string> nav-mode: "dock";
     in-out property <bool> settings-open: false;
     in-out property <bool> reload-menu-open: false;
@@ -780,7 +781,7 @@ export component MainWindow inherits Window {
                                                             RemixIcon {
                                                                 icon-commands: root.is-loading ? RemixIcons.refresh : RemixIcons.arrow-right;
                                                                 icon-size: 14px;
-                                                                tint: #ffffff;
+                                                                tint: Theme.accent-text;
                                                             }
                                                         }
                                                     }
@@ -853,6 +854,7 @@ export component MainWindow inherits Window {
                                             }
 
                                             VerticalLayout {
+                                                horizontal-stretch: 0;
                                                 alignment: center;
                                                 ActionButton {
                                                     label: root.is-cdp-busy ? "Linking..." : "Attach CDP";
@@ -1029,6 +1031,9 @@ export component MainWindow inherits Window {
                                             clicked => {
                                                 root.preview-mode = "web";
                                                 root.set-preview-mode("web");
+                                                if (!root.has-preview-image && !root.is-preview-busy) {
+                                                    root.capture-preview();
+                                                }
                                             }
                                         }
                                     }
@@ -1158,7 +1163,7 @@ export component MainWindow inherits Window {
                                         }
 
                                         Text {
-                                            text: "Live Web Preview (0 MB Bundled Engine)";
+                                            text: root.is-preview-busy ? "Rendering Live Preview..." : "Live Web Preview";
                                             horizontal-alignment: center;
                                             font-family: Theme.font-sans;
                                             font-size: 16px;
@@ -1170,7 +1175,7 @@ export component MainWindow inherits Window {
                                             alignment: center;
                                             Text {
                                                 width: min(520px, max(240px, root.content-width - 96px));
-                                                text: root.preview-note != "" ? root.preview-note : "Open this URL in a clean system Edge/Chrome App Window (with CDP port " + root.cdp-port + ") or attach an active browser/mobile tab to stream its real screenshot & click elements directly.";
+                                                text: root.preview-note != "" ? root.preview-note : "Uses your installed Edge/Chrome/Brave silently in the background to render this page right inside WeDebug — no extra window needed.";
                                                 horizontal-alignment: center;
                                                 font-family: Theme.font-sans;
                                                 font-size: Theme.font-sm;
@@ -1184,22 +1189,22 @@ export component MainWindow inherits Window {
                                             spacing: Theme.space-sm;
 
                                             ActionButton {
+                                                label: root.is-preview-busy ? "Rendering..." : "Render Live Screen";
+                                                icon-commands: RemixIcons.eye;
+                                                height: 32px;
+                                                min-width: 148px;
+                                                primary: true;
+                                                enabled: !root.is-preview-busy;
+                                                clicked => { root.capture-preview(); }
+                                            }
+
+                                            ActionButton {
                                                 label: "Open App Window";
                                                 icon-commands: RemixIcons.external-link;
                                                 height: 32px;
                                                 min-width: 144px;
-                                                primary: true;
-                                                clicked => { root.open-app-preview(); }
-                                            }
-
-                                            ActionButton {
-                                                label: root.is-preview-busy ? "Capturing..." : "Attach & Preview";
-                                                icon-commands: RemixIcons.eye;
-                                                height: 32px;
-                                                min-width: 138px;
                                                 raised: true;
-                                                enabled: !root.is-preview-busy;
-                                                clicked => { root.capture-preview(); }
+                                                clicked => { root.open-app-preview(); }
                                             }
                                         }
 
@@ -1464,12 +1469,12 @@ export component MainWindow inherits Window {
                             : (root.is-popup-modal ? root.popup-width : root.content-width);
                         height: root.is-popup-modal ? root.popup-height : root.content-height;
                         background: Theme.bg-canvas;
-                        border-radius: root.is-popup-modal ? 14px : 0px;
+                        border-radius: root.is-popup-modal ? Theme.radius-popup : 0px;
                         border-width: root.is-popup-modal ? 1px : (root.is-split-active ? 1px : 0px);
                         border-color: Theme.border-line;
                         drop-shadow-blur: root.is-popup-modal ? 28px : 0px;
                         drop-shadow-offset-y: root.is-popup-modal ? 10px : 0px;
-                        drop-shadow-color: root.is-popup-modal ? #0000004d : transparent;
+                        drop-shadow-color: root.is-popup-modal ? Theme.shadow-popup : transparent;
                         clip: true;
 
                         VerticalLayout {
@@ -1563,8 +1568,11 @@ export component MainWindow inherits Window {
                                     }
 
                                     VerticalLayout {
+                                        horizontal-stretch: 0;
                                         alignment: center;
                                         HorizontalLayout {
+                                            horizontal-stretch: 0;
+                                            alignment: end;
                                             spacing: 4px;
                                             ActionButton {
                                                 label: "Split";
@@ -1636,8 +1644,11 @@ export component MainWindow inherits Window {
                                     }
 
                                     VerticalLayout {
+                                        horizontal-stretch: 0;
                                         alignment: center;
                                         HorizontalLayout {
+                                            horizontal-stretch: 0;
+                                            alignment: end;
                                             spacing: 4px;
                                             ActionButton {
                                                 label: "Popup";
@@ -1880,8 +1891,8 @@ export component MainWindow inherits Window {
                             }
                         }
 
-                        // Clickable Summary Metric Strip (shown on Overview in popup modal, or in Split/standard views)
-                        if root.has-report && !root.is-loading && (!root.is-popup-modal || root.active-module == "overview"): Rectangle {
+                        // Clickable Summary Metric Strip (shown on Overview in popup/split views, or full standard view)
+                        if root.has-report && !root.is-loading && ((!root.is-popup-modal && !root.is-split-active) || root.active-module == "overview"): Rectangle {
                             min-height: is-compact ? 104px : 52px;
                             vertical-stretch: 0;
                             background: Theme.bg-canvas;
@@ -2073,9 +2084,11 @@ export component MainWindow inherits Window {
                                                         overflow: elide;
                                                     }
                                                     HorizontalLayout {
+                                                        horizontal-stretch: 0;
                                                         spacing: 6px;
                                                         alignment: end;
                                                         VerticalLayout {
+                                                            horizontal-stretch: 0;
                                                             alignment: center;
                                                             ActionButton {
                                                                 label: "Copy";
@@ -2086,6 +2099,7 @@ export component MainWindow inherits Window {
                                                             }
                                                         }
                                                         VerticalLayout {
+                                                            horizontal-stretch: 0;
                                                             alignment: center;
                                                             ActionButton {
                                                                 label: "Clear";
@@ -2188,92 +2202,121 @@ export component MainWindow inherits Window {
                                             SectionHeading {
                                                 horizontal-stretch: 1;
                                                 title: "Console";
-                                                subtitle: root.cdp-status != "" ? root.cdp-status : "Runtime checks & logs. Click Copy on any row or attach CDP (port " + root.cdp-port + ") for live logs.";
+                                                subtitle: root.cdp-status != "" ? root.cdp-status : "Live console & script checks";
                                             }
                                             VerticalLayout {
                                                 alignment: center;
                                                 horizontal-stretch: 0;
                                                 HorizontalLayout {
+                                                    horizontal-stretch: 0;
                                                     spacing: 6px;
                                                     alignment: end;
 
                                                     if root.cdp-status != "": ActionButton {
                                                         label: "Detach";
-                                                        height: 28px;
-                                                        min-width: 64px;
+                                                        height: 26px;
+                                                        min-width: 60px;
                                                         clicked => { root.detach-cdp(); }
                                                     }
                                                     ActionButton {
                                                         label: "Copy All";
                                                         icon-commands: RemixIcons.copy;
-                                                        height: 28px;
-                                                        min-width: 82px;
+                                                        height: 26px;
+                                                        min-width: 78px;
                                                         clicked => { root.copy-console(); }
                                                     }
                                                     ActionButton {
                                                         label: "Clear";
-                                                        height: 28px;
-                                                        min-width: 58px;
+                                                        height: 26px;
+                                                        min-width: 54px;
                                                         clicked => { root.clear-console(); }
                                                     }
                                                 }
                                             }
                                         }
 
-                                        HorizontalLayout {
-                                            spacing: Theme.space-xs;
-                                            Rectangle {
-                                                horizontal-stretch: 1;
-                                                height: 30px;
-                                                border-radius: Theme.radius-sm;
-                                                background: Theme.bg-fill;
-                                                border-width: console-expr-input.has-focus ? 1px : 0px;
-                                                border-color: Theme.accent-blue;
-                                                clip: true;
+                                        Rectangle {
+                                            vertical-stretch: 0;
+                                            border-radius: Theme.radius-md;
+                                            border-width: 1px;
+                                            border-color: Theme.border-line;
+                                            background: Theme.bg-canvas;
+                                            clip: true;
 
-                                                if root.console-expr == "": Text {
-                                                    text: "Evaluate JS on attached CDP tab (e.g. document.title)...";
-                                                    font-family: Theme.font-code;
-                                                    font-size: Theme.font-xs;
-                                                    color: Theme.text-muted;
-                                                    vertical-alignment: center;
-                                                    x: 10px;
-                                                    width: parent.width - 20px;
-                                                    height: parent.height;
+                                            VerticalLayout {
+                                                alignment: start;
+                                                spacing: 0px;
+
+                                                for entry in root.console-items: ConsoleLineRow {
+                                                    severity: entry.severity;
+                                                    code: entry.code;
+                                                    message: entry.message;
+                                                    detail: entry.detail;
+                                                    copy-requested(t) => { root.copy-text(t); }
                                                 }
 
-                                                console-expr-input := TextInput {
-                                                    text <=> root.console-expr;
-                                                    font-family: Theme.font-code;
-                                                    font-size: Theme.font-xs;
-                                                    color: Theme.text-primary;
-                                                    vertical-alignment: center;
-                                                    single-line: true;
-                                                    x: 10px;
-                                                    width: parent.width - 20px;
-                                                    height: parent.height;
-                                                    accepted => { root.eval-cdp(self.text); }
-                                                }
-                                            }
-                                            ActionButton {
-                                                label: root.is-eval-busy ? "Running..." : "Run";
-                                                height: 30px;
-                                                min-width: 60px;
-                                                primary: true;
-                                                enabled: !root.is-eval-busy && root.console-expr != "";
-                                                clicked => { root.eval-cdp(root.console-expr); }
-                                            }
-                                        }
+                                                HorizontalLayout {
+                                                    padding-left: 8px;
+                                                    padding-right: 6px;
+                                                    padding-top: 5px;
+                                                    padding-bottom: 5px;
+                                                    spacing: 6px;
+                                                    alignment: stretch;
 
-                                        VerticalLayout {
-                                            alignment: start;
-                                            spacing: 0px;
-                                            for entry in root.console-items: DiagnosticRow {
-                                                severity: entry.severity;
-                                                code: entry.code;
-                                                message: entry.message;
-                                                detail: entry.detail;
-                                                copy-requested(t) => { root.copy-text(t); }
+                                                    VerticalLayout {
+                                                        horizontal-stretch: 0;
+                                                        alignment: center;
+                                                        RemixIcon {
+                                                            icon-commands: RemixIcons.arrow-right;
+                                                            icon-size: 13px;
+                                                            tint: Theme.accent-blue;
+                                                        }
+                                                    }
+
+                                                    Rectangle {
+                                                        horizontal-stretch: 1;
+                                                        height: 26px;
+                                                        background: transparent;
+                                                        clip: true;
+
+                                                        if root.console-expr == "": Text {
+                                                            text: "Evaluate JS...";
+                                                            font-family: Theme.font-code;
+                                                            font-size: Theme.font-sm;
+                                                            color: Theme.text-muted;
+                                                            vertical-alignment: center;
+                                                            x: 2px;
+                                                            width: parent.width - 4px;
+                                                            height: parent.height;
+                                                        }
+
+                                                        console-expr-input := TextInput {
+                                                            text <=> root.console-expr;
+                                                            font-family: Theme.font-code;
+                                                            font-size: Theme.font-sm;
+                                                            color: Theme.text-primary;
+                                                            vertical-alignment: center;
+                                                            single-line: true;
+                                                            x: 2px;
+                                                            width: parent.width - 4px;
+                                                            height: parent.height;
+                                                            accepted => { root.eval-cdp(self.text); }
+                                                        }
+                                                    }
+
+                                                    VerticalLayout {
+                                                        horizontal-stretch: 0;
+                                                        alignment: center;
+                                                        ActionButton {
+                                                            label: root.is-eval-busy ? "..." : "Run";
+                                                            height: 24px;
+                                                            min-width: 52px;
+                                                            primary: true;
+                                                            enabled: !root.is-eval-busy && root.console-expr != "";
+                                                            clicked => { root.eval-cdp(root.console-expr); }
+                                                        }
+                                                    }
+                                                }
                                             }
                                         }
                                     }
@@ -2516,6 +2559,7 @@ export component MainWindow inherits Window {
                                                     }
 
                                                     VerticalLayout {
+                                                        horizontal-stretch: 0;
                                                         alignment: center;
                                                         ActionButton {
                                                             label: "Attach";
@@ -2706,7 +2750,7 @@ export component MainWindow inherits Window {
             border-color: Theme.border-line;
             drop-shadow-blur: 20px;
             drop-shadow-offset-y: 6px;
-            drop-shadow-color: #00000038;
+            drop-shadow-color: Theme.shadow-dock;
 
             HorizontalLayout {
                 padding: 4px;
@@ -2883,13 +2927,13 @@ export component MainWindow inherits Window {
             y: root.header-height + 4px;
             width: 212px;
             height: 76px;
-            border-radius: 10px;
+            border-radius: Theme.radius-popover;
             background: Theme.bg-side;
             border-width: 1px;
             border-color: Theme.border-line;
             drop-shadow-blur: 20px;
             drop-shadow-offset-y: 8px;
-            drop-shadow-color: #00000040;
+            drop-shadow-color: Theme.shadow-popover;
 
             VerticalLayout {
                 padding: 6px;
@@ -3009,13 +3053,13 @@ export component MainWindow inherits Window {
             y: root.header-height + 6px;
             width: 236px;
             height: root.nav-mode == "dock" ? 186px : 148px;
-            border-radius: 12px;
+            border-radius: Theme.radius-popup;
             background: Theme.bg-side;
             border-width: 1px;
             border-color: Theme.border-line;
             drop-shadow-blur: 24px;
             drop-shadow-offset-y: 8px;
-            drop-shadow-color: #00000040;
+            drop-shadow-color: Theme.shadow-popover;
 
             VerticalLayout {
                 padding: 12px;

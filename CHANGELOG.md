@@ -5,6 +5,49 @@ Every project update must add or update its corresponding entry in this file and
 
 ---
 
+## `0.16.6-beta` — macOS Style System Colors & Centralized Token Architecture
+**Type:** Design System / UI Polish  
+**Release Files:** `WeDebug-v0.16.6-setup-x64.exe` · `WeDebug-v0.16.6-portable-x64.exe`
+
+### Changed & Polished
+- **macOS Sonoma/Sequoia System Palette (`wedebug-native/ui/styles/global.slint`, `src/styles/global.css`)**:
+  - Updated light and dark neutral surfaces, borders, text hierarchy, and semantic status colors (`status-ok`, `status-warn`, `status-error`, `danger`, `console-error-bg`, `console-warn-bg`) to cohesive macOS Sonoma/Sequoia system tones paired with high-contrast `#0066d6` primary / `#0a84ff` accent blues.
+- **Full Centralized Style Tokens (`Theme.*` & `--wd-*`)**:
+  - Added reusable color, shadow, radius, and motion tokens (`tooltip-text`, `shadow-dock`, `shadow-popup`, `shadow-popover`, `radius-tooltip`, `radius-popover`, `radius-popup`, `dock-radius`, `motion-fast`, `motion-normal`, and mirrored `--wd-*` CSS variables).
+  - Replaced all remaining hardcoded hex colors, radii, shadow literals, and motion durations across `reusable.slint`, `main.slint`, and `global.css` with centralized variable tokens.
+  - Added subtle macOS hairline hover borders on raised `ActionButton` controls and `1px` crisp borders on active `SegmentButton` items.
+- **Version Sync**: Bumped version **`0.16.6-beta`** across all active files and EXE filenames.
+
+---
+
+## `0.16.5-beta` — Automatic Silent In-App Live Web Preview
+**Type:** Feature / UX Fix  
+**Release Files:** `WeDebug-v0.16.5-setup-x64.exe` · `WeDebug-v0.16.5-portable-x64.exe`
+
+### Added & Fixed
+- **Automatic Silent Live Screen Preview (`wedebug-native/src/core/cdp.rs`, `src/main.rs`)**:
+  - Hitting any URL now automatically renders the real webpage right inside WeDebug's **Live Screen** in the background using the user's already-installed Edge/Chrome/Brave in `--headless=new` mode with an isolated temp profile and Windows `CREATE_NO_WINDOW` — **zero extra browser windows**, **zero CMD flashes**, and **0 MB bundled browser engine**.
+  - When CDP is already attached, WeDebug continues capturing live interactive frames directly over loopback CDP (with click-to-pick element support).
+  - Extracted shared `system_browser_candidates()`, `decode_png_preview()`, and `trigger_preview_capture()` helpers with stale-URL race protection and automatic temp-dir cleanup.
+  - Clicking **Live Screen** when no preview image is loaded yet now automatically triggers rendering instead of showing an empty box.
+- **Version Sync**: Bumped version **`0.16.5-beta`** across all active files and EXE filenames.
+
+---
+
+## `0.16.4-beta` — Minimal Modern Console Lines & Stretched Button Fix
+**Type:** Bug Fix / UI Polish  
+**Release Files:** `WeDebug-v0.16.4-setup-x64.exe` · `WeDebug-v0.16.4-portable-x64.exe`
+
+### Fixed & Polished
+- **Fixed Stretched Buttons Everywhere (`wedebug-native/ui/main.slint`)**: Added missing `horizontal-stretch: 0;` (and `alignment: end;`) on wrapper `VerticalLayout`/`HorizontalLayout` containers around `ActionButton` controls — including Split View header (`Popup`), Popup Modal header (`Split`), toolbar `Attach CDP`, Elements `Copy`/`Clear`, and Remote `Attach` — preventing Slint from distributing leftover space 50/50 and stretching buttons across headers.
+- **Minimal Modern Console Lines (`wedebug-native/ui/components/reusable.slint`, `ui/styles/global.slint`, `ui/main.slint`, `src/modules/console.rs`, `src/modules/ConsoleModule.tsx`)**:
+  - Added reusable `ConsoleLineRow` component with compact `1px` bottom hairlines, crisp `12px` semantic icons, monospace text, subtle tinted background **only** for real errors/warnings (`console-error-bg`/`console-warn-bg`), and hover-only copy icons (removed thick `3px` left bars, `STATIC-OK` badges, and verbose helper text).
+  - Embedded the minimal `> Evaluate JS...` prompt directly at the bottom of the bordered console stream, and shortened native Console messages (`"No console errors or warnings."`).
+  - Scoped the summary Metric Strip to `Overview` in **both** Split View and Popup Modal so `Console` (and other tools) open directly to their content without redundant cards.
+- **Version Sync**: Bumped version **`0.16.4-beta`** across all active files and EXE filenames.
+
+---
+
 ## `0.16.3-beta` — Slint Build Error & Deadlock Fix + Full Native Audit
 **Type:** Bug Fix / Build Stability  
 **Release Files:** `WeDebug-v0.16.3-setup-x64.exe` · `WeDebug-v0.16.3-portable-x64.exe`

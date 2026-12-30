@@ -599,6 +599,8 @@ fn trigger_inspection(
             tab.error_message.clear();
         }
         if let Some(ui) = ui_weak.upgrade() {
+            ui.set_has_preview_image(false);
+            ui.set_preview_note("".into());
             sync_browser_ui(&ui, &registry, &guard);
         }
     }
@@ -629,6 +631,7 @@ fn trigger_inspection(
                 }
             }
             let cdp_ws = guard.active_cdp_ws_url.clone();
+            let preview_url = recent_to_record.clone();
             if let Some(url) = recent_to_record {
                 guard.record_recent(url);
             }
@@ -645,9 +648,121 @@ fn trigger_inspection(
                 }
             }
             drop(guard);
-            if cdp_attached {
-                if let Some(ui) = ui_weak.upgrade() {
-                    ui.invoke_capture_preview();
+            if let Some(url) = preview_url {
+                trigger_preview_capture(&ui_weak, &state, Some(url), true);
+            } else if cdp_attached {
+                trigger_preview_capture(&ui_weak, &state, None, true);
+            }
+        });
+    });
+}
+
+fn trigger_preview_capture(
+    ui_weak: &Weak<MainWindow>,
+    state: &Arc<Mutex<BrowserState>>,
+    fallback_url: Option<String>,
+    is_auto: bool,
+) {
+    let (port_raw, ui_url) = ui_weak
+        .upgrade()
+        .map(|ui| {
+            let u = if !ui.get_final_url().is_empty() {
+                ui.get_final_url().to_string()
+            } else {
+                ui.get_target_url().to_string()
+            };
+            (ui.get_cdp_port().to_string(), u)
+        })
+        .unwrap_or_else(|| (cdp::DEFAULT_CDP_PORT.to_string(), String::new()));
+
+    let port = cdp::parse_port(&port_raw).unwrap_or(cdp::DEFAULT_CDP_PORT);
+    let active_ws = state
+        .lock()
+        .ok()
+        .and_then(|g| g.active_cdp_ws_url.clone());
+    let target_url = fallback_url.filter(|s| !s.trim().is_empty()).or_else(|| {
+        if !ui_url.trim().is_empty() {
+            Some(ui_url)
+        } else {
+            None
+        }
+    });
+
+    if active_ws.is_none() && target_url.is_none() {
+        return;
+    }
+
+    let use_cdp = active_ws.is_some();
+    if let Some(ui) = ui_weak.upgrade() {
+        ui.set_is_preview_busy(true);
+        if !is_auto {
+            ui.set_error_message("".into());
+        }
+        ui.set_preview_note(
+            if use_cdp {
+                format!("Capturing live preview from 127.0.0.1:{}...", port)
+            } else {
+                "Rendering live preview in background...".to_string()
+            }
+            .into(),
+        );
+    }
+
+    let win_done = ui_weak.clone();
+    let expected_url = target_url.clone();
+    tokio::spawn(async move {
+        let outcome = if use_cdp {
+            cdp::capture_screenshot_via_cdp(port, active_ws.as_deref()).await
+        } else if let Some(url) = target_url {
+            cdp::capture_headless_screenshot(&url).await
+        } else {
+            Err("Enter a valid http:// or https:// URL first.".into())
+        };
+
+        let _ = slint::invoke_from_event_loop(move || {
+            if let Some(ui) = win_done.upgrade() {
+                ui.set_is_preview_busy(false);
+                // Ignore stale screenshot if user already navigated to a different URL
+                if let Some(ref exp) = expected_url {
+                    let current = ui.get_final_url().to_string();
+                    if !current.is_empty() && current != *exp && !use_cdp {
+                        return;
+                    }
+                }
+                match outcome {
+                    Ok(shot) => {
+                        let buf = SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(
+                            &shot.rgba,
+                            shot.width,
+                            shot.height,
+                        );
+                        ui.set_preview_image(Image::from_rgba8(buf));
+                        ui.set_has_preview_image(true);
+                        ui.set_preview_mode("web".into());
+                        ui.set_preview_note(
+                            if use_cdp {
+                                format!(
+                                    "{}×{} · {} — Click preview to pick element",
+                                    shot.viewport_width as i32,
+                                    shot.viewport_height as i32,
+                                    shot.target_url
+                                )
+                            } else {
+                                format!(
+                                    "{}×{} · Live Preview — Attach CDP to pick elements",
+                                    shot.viewport_width as i32,
+                                    shot.viewport_height as i32
+                                )
+                            }
+                            .into(),
+                        );
+                    }
+                    Err(err) => {
+                        ui.set_preview_note(err.clone().into());
+                        if !is_auto {
+                            ui.set_error_message(err.into());
+                        }
+                    }
                 }
             }
         });
@@ -1480,67 +1595,11 @@ async fn main() -> Result<(), slint::PlatformError> {
         }
     });
 
-    // Capture live PNG Web Preview screenshot over loopback CDP
+    // Capture live PNG Web Preview screenshot (CDP when attached, otherwise silent headless render)
     let win_shot = window.as_weak();
     let state_shot = Arc::clone(&browser_state);
     window.on_capture_preview(move || {
-        let port_raw = win_shot
-            .upgrade()
-            .map(|ui| ui.get_cdp_port().to_string())
-            .unwrap_or_else(|| cdp::DEFAULT_CDP_PORT.to_string());
-        let port = match cdp::parse_port(&port_raw) {
-            Ok(p) => p,
-            Err(err) => {
-                if let Some(ui) = win_shot.upgrade() {
-                    ui.set_error_message(err.into());
-                }
-                return;
-            }
-        };
-        let active_ws = state_shot
-            .lock()
-            .ok()
-            .and_then(|g| g.active_cdp_ws_url.clone());
-
-        if let Some(ui) = win_shot.upgrade() {
-            ui.set_is_preview_busy(true);
-            ui.set_error_message("".into());
-            ui.set_preview_note(format!("Capturing live preview from 127.0.0.1:{}...", port).into());
-        }
-
-        let win_shot_done = win_shot.clone();
-        tokio::spawn(async move {
-            let outcome = cdp::capture_screenshot_via_cdp(port, active_ws.as_deref()).await;
-            let _ = slint::invoke_from_event_loop(move || {
-                if let Some(ui) = win_shot_done.upgrade() {
-                    ui.set_is_preview_busy(false);
-                    match outcome {
-                        Ok(shot) => {
-                            let buf = SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(
-                                &shot.rgba,
-                                shot.width,
-                                shot.height,
-                            );
-                            ui.set_preview_image(Image::from_rgba8(buf));
-                            ui.set_has_preview_image(true);
-                            ui.set_preview_note(
-                                format!(
-                                    "{}×{} · {} — Click preview to pick element",
-                                    shot.viewport_width as i32,
-                                    shot.viewport_height as i32,
-                                    shot.target_url
-                                )
-                                .into(),
-                            );
-                        }
-                        Err(err) => {
-                            ui.set_preview_note(err.clone().into());
-                            ui.set_error_message(err.into());
-                        }
-                    }
-                }
-            });
-        });
+        trigger_preview_capture(&win_shot, &state_shot, None, false);
     });
 
     // Launch real system Edge/Chrome/Brave clean App Window with CDP enabled

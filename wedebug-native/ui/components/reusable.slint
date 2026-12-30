@@ -40,9 +40,9 @@ export component ActionButton inherits Rectangle {
                 ? (touch.has-hover ? Theme.bg-hover : Theme.bg-raised)
                 : (touch.has-hover ? Theme.bg-sel : Theme.bg-fill);
     border-width: (raised && !primary) ? 1px : 0px;
-    border-color: Theme.border-line;
+    border-color: touch.has-hover ? Theme.border-strong : Theme.border-line;
     opacity: enabled ? 1.0 : 0.48;
-    animate background { duration: 100ms; }
+    animate background { duration: Theme.motion-fast; }
 
     HorizontalLayout {
         padding-left: 10px;
@@ -142,7 +142,7 @@ export component WindowControlButton inherits Rectangle {
     background: touch.has-hover
         ? (root.danger ? Theme.danger : Theme.bg-win-hover)
         : transparent;
-    animate background { duration: 100ms; }
+    animate background { duration: Theme.motion-fast; }
 
     HorizontalLayout {
         alignment: center;
@@ -152,7 +152,7 @@ export component WindowControlButton inherits Rectangle {
                 icon-commands: root.icon-commands;
                 icon-size: root.icon-size;
                 tint: (root.danger && touch.has-hover)
-                    ? #ffffff
+                    ? Theme.accent-text
                     : (touch.has-hover ? Theme.text-primary : Theme.text-muted);
             }
         }
@@ -302,7 +302,7 @@ export component DockIconButton inherits Rectangle {
 
         Rectangle {
             height: 26px;
-            border-radius: 6px;
+            border-radius: Theme.radius-tooltip;
             background: Theme.tooltip-bg;
 
             HorizontalLayout {
@@ -312,9 +312,9 @@ export component DockIconButton inherits Rectangle {
                 Text {
                     text: root.label;
                     font-family: Theme.font-sans;
-                    font-size: 12px;
+                    font-size: Theme.font-sm;
                     font-weight: 400;
-                    color: #ffffff;
+                    color: Theme.tooltip-text;
                     vertical-alignment: center;
                 }
             }
@@ -344,8 +344,10 @@ export component SegmentButton inherits Rectangle {
     background: root.active
         ? Theme.bg-raised
         : ((root.enabled && touch.has-hover) ? Theme.bg-hover : transparent);
+    border-width: root.active ? 1px : 0px;
+    border-color: Theme.border-line;
     opacity: root.enabled ? 1.0 : 0.45;
-    animate background { duration: 100ms; }
+    animate background { duration: Theme.motion-fast; }
 
     HorizontalLayout {
         padding-left: 11px;
@@ -390,7 +392,7 @@ export component BrowserTab inherits Rectangle {
     background: root.active
         ? Theme.bg-fill
         : (tab-touch.has-hover ? Theme.bg-hover : transparent);
-    animate background { duration: 100ms; }
+    animate background { duration: Theme.motion-fast; }
 
     tab-touch := TouchArea {
         x: 0px;
@@ -739,3 +741,116 @@ export component DiagnosticRow inherits Rectangle {
         }
     }
 }
+
+// Reusable minimal, modern DevTools Console line (clean hairline, monospace, hover copy, zero clutter)
+export component ConsoleLineRow inherits Rectangle {
+    in property <string> severity: "info";
+    in property <string> code: "";
+    in property <string> message;
+    in property <string> detail: "";
+    callback copy-requested(string);
+
+    property <color> sev-color:
+        root.severity == "error" ? Theme.status-error :
+        root.severity == "warn" ? Theme.status-warn :
+        root.severity == "pass" ? Theme.status-ok :
+        Theme.text-muted;
+
+    property <string> sev-icon:
+        root.severity == "error" ? RemixIcons.error :
+        root.severity == "warn" ? RemixIcons.warning :
+        root.severity == "pass" ? RemixIcons.check :
+        RemixIcons.arrow-right;
+
+    property <string> copy-payload:
+        root.detail != "" ? (root.message + "\n" + root.detail) : root.message;
+
+    min-height: 28px;
+    vertical-stretch: 0;
+    background: row-touch.has-hover
+        ? Theme.bg-hover
+        : (root.severity == "error"
+            ? Theme.console-error-bg
+            : (root.severity == "warn" ? Theme.console-warn-bg : transparent));
+
+    row-touch := TouchArea {
+        x: 0px;
+        y: 0px;
+        width: 100%;
+        height: 100%;
+    }
+
+    VerticalLayout {
+        spacing: 0px;
+
+        HorizontalLayout {
+            padding-top: 5px;
+            padding-bottom: 5px;
+            padding-left: 8px;
+            padding-right: 4px;
+            spacing: 7px;
+            alignment: stretch;
+
+            VerticalLayout {
+                alignment: start;
+                padding-top: 2px;
+                width: 14px;
+                horizontal-stretch: 0;
+                RemixIcon {
+                    icon-commands: root.sev-icon;
+                    icon-size: 12px;
+                    tint: root.sev-color;
+                }
+            }
+
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 2px;
+
+                Text {
+                    text: root.message;
+                    font-family: Theme.font-mono;
+                    font-size: Theme.font-sm;
+                    font-weight: 400;
+                    color: root.severity == "error"
+                        ? Theme.status-error
+                        : (root.severity == "warn" ? Theme.status-warn : Theme.text-primary);
+                    wrap: word-wrap;
+                }
+
+                if root.detail != "": Text {
+                    text: root.detail;
+                    font-family: Theme.font-mono;
+                    font-size: Theme.font-xs;
+                    color: Theme.text-muted;
+                    wrap: word-wrap;
+                }
+            }
+
+            VerticalLayout {
+                alignment: start;
+                horizontal-stretch: 0;
+                opacity: row-touch.has-hover ? 1.0 : 0.0;
+                animate opacity { duration: 90ms; }
+                BrowserIconButton {
+                    icon-commands: RemixIcons.copy;
+                    icon-size: 12px;
+                    button-width: 22px;
+                    button-height: 22px;
+                    icon-tint: Theme.text-muted;
+                    clicked => {
+                        root.copy-requested(root.copy-payload);
+                    }
+                }
+            }
+        }
+
+        Rectangle {
+            height: 1px;
+            vertical-stretch: 0;
+            background: Theme.border-line;
+        }
+    }
+}
+

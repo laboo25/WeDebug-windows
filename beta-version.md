@@ -1,13 +1,13 @@
 # WeDebug — Beta Version Roadmap (`beta-version.md`)
 
-**Current Version:** `0.16.3-beta`  
-**Previous Version:** `0.16.2-beta`  
+**Current Version:** `0.16.6-beta`  
+**Previous Version:** `0.16.5-beta`  
 **Version Structure:** `major update.add new feature.fix bugs`  
 **GitHub Tag Policy:** Always unique (`v<version>`, automatically appending `-b<run_number>` if that tag already exists remotely)  
 **Main Project:** `wedebug-native/` (Rust + Slint, MIT License)  
 **Release Files (GitHub Release — no workflow artifact upload):**  
-- Setup Installer: `WeDebug-v0.16.3-setup-x64.exe`  
-- Portable Executable: `WeDebug-v0.16.3-portable-x64.exe`  
+- Setup Installer: `WeDebug-v0.16.6-setup-x64.exe`  
+- Portable Executable: `WeDebug-v0.16.6-portable-x64.exe`  
 
 ## Beta Phases Status
 
@@ -39,12 +39,31 @@
 | Phase 24 | Full UI Layout Polish & Screenshot Alignment Fixes | Complete | Fixed stretched `ActionButton`s (Preview toolbar, empty state, Popup `Split`), prevented Popup modal overlapping the Preview toolbar (`popup-top-clearance: 48px`), redesigned compact hairline Console/Diagnostic rows (`vertical-stretch: 0` + `alignment: start`), centered `Port \| 9222 \| Attach CDP` vertically, tightened Metric strip & Preview empty state, synced exact `542px` dock width, and reset legacy skewed dock offsets (`0.16.1-beta`). |
 | Phase 25 | Browser-Like Instant Preview & Direct Tool Popup | Complete | Auto-shows **Page Preview** (title, URL, status, metrics, clickable DOM structure) immediately on URL hit — or auto-captures **Live Screen** when CDP is attached — full-bleed browser preview with floated bar inside, centered Relative Popup Modal displaying each tool's data directly (Metric Strip scoped to `Overview`), and simulator `FloatingDevTools` toolbar clearance (`0.16.2-beta`). |
 | Phase 26 | Slint Build Error & Deadlock Fix | Complete | Removed conflicting `width: 56px;` on Popup `Split` `ActionButton`, fixed `MutexGuard` deadlock before `ui.invoke_capture_preview()`, completed full Slint/Rust static audit, and bumped version to `0.16.3-beta`. |
+| Phase 27 | Minimal Console Lines & Stretched Button Fix | Complete | Added `horizontal-stretch: 0;` to button wrapper layouts (fixes stretched `Popup`/`Split`/`Attach CDP`/`Copy`/`Clear`/`Attach`), added minimal `ConsoleLineRow` + inline `> Evaluate JS...` prompt, hid Metric Strip on non-overview Split views, trimmed console filler text, and bumped to `0.16.4-beta`. |
+| Phase 28 | Automatic Silent In-App Live Web Preview | Complete | Added silent headless system-browser preview capture (`--headless=new` + isolated temp profile + Windows `CREATE_NO_WINDOW`) triggered automatically on URL hit so real webpages render directly inside WeDebug without popping open an external window; kept optional `Open App Window` + CDP click-to-pick (`0.16.5-beta`). |
+| Phase 29 | macOS Color System & Centralized Style Tokens | Complete | Upgraded native Slint (`Theme.*`) and simulator (`--wd-*` CSS variables) to cohesive macOS Sonoma/Sequoia light/dark palettes, centralized shadow/radius/motion/tooltip tokens, eliminated hardcoded hex/radius/shadow literals in reusable components and views, refined `ActionButton` and `SegmentButton` hairlines, and bumped to `0.16.6-beta`. |
 
 ## Version-by-Version Change Log
 
 > Full detailed changelog lives in [`CHANGELOG.md`](./CHANGELOG.md). Every future version update must update both `beta-version.md` and `CHANGELOG.md`.
 
-### `0.16.3-beta` (Current — Bug Fix / Build Stability)
+### `0.16.6-beta` (Current — Design System / UI Polish)
+- **Changed:** Upgraded light and dark palettes to authentic macOS Sonoma/Sequoia system neutrals, borders, and semantic colors in both `wedebug-native/ui/styles/global.slint` (`Theme.*`) and `src/styles/global.css` (`--wd-*` CSS variables).
+- **Changed:** Added centralized tokens for tooltip text, dock/popup/popover shadows, corner radii, and motion durations, and replaced all remaining hardcoded hex colors, radii, shadow literals, and durations across reusable components and `main.slint`.
+- **Changed:** Added crisp macOS hairline hover borders on raised `ActionButton` controls and `1px` borders on active `SegmentButton` items; bumped all version strings and EXE filenames to `0.16.6`.
+
+### `0.16.5-beta` (Feature / UX Fix)
+- **Added:** Silent background `--headless=new` system browser capture (`capture_headless_screenshot`) so hitting a URL renders the real webpage right inside WeDebug's **Live Screen** with no extra browser window and 0 MB bundled engine.
+- **Changed:** Clicking **Live Screen** automatically triggers rendering if empty; updated Live Screen loading/empty copy with `Render Live Screen` primary and optional `Open App Window` secondary.
+- **Changed:** Bumped all version strings and EXE filenames to `0.16.5`.
+
+### `0.16.4-beta` (Bug Fix / UI Polish)
+- **Fixed:** Stretched `ActionButton` controls across Split View header (`Popup`), Popup header (`Split`), toolbar `Attach CDP`, Elements `Copy`/`Clear`, and Remote `Attach` by adding `horizontal-stretch: 0;` (and `alignment: end;`) on wrapper layouts.
+- **Changed:** Redesigned Console lines with minimal `ConsoleLineRow` (native) and matching simulator rows — compact monospace lines, `1px` hairlines, subtle error/warn tint only, hover-only copy icon, integrated `> Evaluate JS...` prompt, zero extra badges or verbose helper text.
+- **Changed:** Scoped summary Metric Strip to `Overview` in both Split View and Popup Modal.
+- **Changed:** Bumped all version strings and EXE filenames to `0.16.4`.
+
+### `0.16.3-beta` (Bug Fix / Build Stability)
 - **Fixed:** Slint compile error `Cannot specify both 'width' and 'min-width'` at `wedebug-native/ui/main.slint:1573` by removing redundant `width: 56px;` on the Popup header `Split` `ActionButton`.
 - **Fixed:** Potential same-thread `MutexGuard` deadlock in `wedebug-native/src/main.rs` by explicitly dropping `guard` before calling `ui.invoke_capture_preview()`.
 - **Verified:** Exhaustive static audit across all `.slint` and `.rs` files (zero size-property conflicts, duplicate properties, unknown tokens/callbacks/struct fields, or delimiter mismatches).

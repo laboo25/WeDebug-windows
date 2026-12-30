@@ -73,64 +73,64 @@ impl DebugModule for ConsoleModule {
             entries.push(DiagnosticEntry {
                 severity: "error".into(),
                 code: "MIXED-SCRIPT".into(),
-                message: format!("{} script tag(s) load over http:// on an HTTPS page.", mixed_count),
-                detail: "Browsers block mixed active content in the console.".into(),
+                message: format!("Mixed content: {} script(s) loaded over http:// on HTTPS.", mixed_count),
+                detail: "".into(),
             });
         }
         if console_errors > 0 {
             entries.push(DiagnosticEntry {
                 severity: "warn".into(),
                 code: "ERROR-PATH".into(),
-                message: format!("{} inline script(s) contain console.error() or throw new Error().", console_errors),
-                detail: "Attach CDP to verify whether these trigger at runtime.".into(),
+                message: format!("{} inline script(s) call console.error() or throw Error.", console_errors),
+                detail: "".into(),
             });
         }
         if eval_hits > 0 {
             entries.push(DiagnosticEntry {
                 severity: "warn".into(),
                 code: "UNSAFE-EVAL".into(),
-                message: format!("{} inline script(s) reference eval() or new Function().", eval_hits),
-                detail: "May trigger CSP violations and runtime security errors.".into(),
+                message: format!("{} inline script(s) use eval() or new Function().", eval_hits),
+                detail: "".into(),
             });
         }
         if missing_sri > 0 {
             entries.push(DiagnosticEntry {
                 severity: "info".into(),
                 code: "SRI-MISSING".into(),
-                message: format!("{} third-party script(s) lack Subresource Integrity (integrity=).", missing_sri),
-                detail: "Add SRI hashes to detect tampered CDN script payloads.".into(),
+                message: format!("{} external script(s) missing integrity attribute.", missing_sri),
+                detail: "".into(),
             });
         }
         if inline_handlers > 0 {
             entries.push(DiagnosticEntry {
                 severity: "info".into(),
                 code: "INLINE-HANDLER".into(),
-                message: format!("{} inline on*= event handler attribute(s) detected.", inline_handlers),
-                detail: "Strict Content-Security-Policy rules block inline handlers.".into(),
+                message: format!("{} inline on*= event handler(s) found.", inline_handlers),
+                detail: "".into(),
             });
         }
         if console_calls > 0 {
             entries.push(DiagnosticEntry {
                 severity: "info".into(),
                 code: "CONSOLE-CALL".into(),
-                message: format!("{} inline script(s) contain console.log/warn/error calls.", console_calls),
-                detail: "Click Attach CDP in the Console header to capture live browser output.".into(),
+                message: format!("{} inline script(s) contain console calls.", console_calls),
+                detail: "".into(),
             });
         }
         if external_scripts > 0 {
             entries.push(DiagnosticEntry {
                 severity: "info".into(),
                 code: "EXT-SCRIPTS".into(),
-                message: format!("{} external script(s) referenced by this page.", external_scripts),
-                detail: "Static scan cannot run external JS — attach CDP for live runtime console logs.".into(),
+                message: format!("{} external script(s) loaded.", external_scripts),
+                detail: "".into(),
             });
         }
         if entries.is_empty() {
             entries.push(DiagnosticEntry {
                 severity: "pass".into(),
-                code: "STATIC-OK".into(),
-                message: "No static console or script security issues detected.".into(),
-                detail: "Use Attach CDP (127.0.0.1:9222) for live runtime console messages.".into(),
+                code: "".into(),
+                message: "No console errors or warnings.".into(),
+                detail: "".into(),
             });
         }
 

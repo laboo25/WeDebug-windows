@@ -15,35 +15,31 @@ type ConsoleFilter = 'all' | 'error' | 'warn' | 'info' | 'log';
 
 const LEVEL_META: Record<
   ConsoleSignalEntry['level'],
-  { label: string; color: string; stripe: string; rowBg: string; icon: IconName }
+  { label: string; color: string; rowBg: string; icon: IconName }
 > = {
   error: {
     label: 'Error',
     color: 'var(--wd-status-error)',
-    stripe: 'border-l-[var(--wd-status-error)]',
-    rowBg: 'bg-[var(--wd-status-error)]/[0.04]',
+    rowBg: 'bg-[var(--wd-status-error)]/[0.06]',
     icon: 'error',
   },
   warn: {
     label: 'Warning',
     color: 'var(--wd-status-warn)',
-    stripe: 'border-l-[var(--wd-status-warn)]',
-    rowBg: 'bg-[var(--wd-status-warn)]/[0.04]',
+    rowBg: 'bg-[var(--wd-status-warn)]/[0.06]',
     icon: 'warning',
   },
   info: {
     label: 'Info',
-    color: 'var(--wd-status-info)',
-    stripe: 'border-l-[var(--wd-status-info)]',
-    rowBg: 'bg-[var(--wd-status-info)]/[0.03]',
+    color: 'var(--wd-text-muted)',
+    rowBg: 'bg-transparent',
     icon: 'info',
   },
   log: {
     label: 'Log',
     color: 'var(--wd-text-muted)',
-    stripe: 'border-l-[var(--wd-border-strong)]',
     rowBg: 'bg-transparent',
-    icon: 'console',
+    icon: 'arrow-right',
   },
 };
 
@@ -197,55 +193,46 @@ function ConsoleView({ report }: ModuleContextProps) {
       )}
 
       {rows.length === 0 ? (
-        <div className="rounded-[var(--wd-radius-md)] border border-[var(--wd-border-subtle)] py-10 text-center text-[13px] text-[var(--wd-text-muted)]">
-          {cleared
-            ? 'Console cleared. Click Restore to show messages again.'
-            : 'No console messages match the current filter.'}
+        <div className="rounded-[var(--wd-radius-md)] border border-[var(--wd-border-subtle)] py-8 text-center font-mono text-[12px] text-[var(--wd-text-muted)]">
+          {cleared ? 'Console cleared.' : 'No messages.'}
         </div>
       ) : (
         <div className="divide-y divide-[var(--wd-border-subtle)] overflow-hidden rounded-[var(--wd-radius-md)] border border-[var(--wd-border-subtle)] bg-[var(--wd-bg-canvas)]">
           {rows.map((entry, idx) => {
             const meta = LEVEL_META[entry.level];
             const copyLine = formatEntryLine(entry);
+            const msgColor =
+              entry.level === 'error'
+                ? 'text-[var(--wd-status-error)]'
+                : entry.level === 'warn'
+                  ? 'text-[var(--wd-status-warn)]'
+                  : 'text-[var(--wd-text-primary)]';
             return (
               <div
                 key={`${entry.level}-${entry.source}-${idx}`}
-                className={`group flex items-start gap-3 border-l-[3px] px-3 py-2.5 transition-colors hover:bg-[var(--wd-bg-surface-alt)]/60 ${meta.stripe} ${meta.rowBg}`}
+                className={`group flex items-start gap-2 px-2.5 py-1.5 transition-colors hover:bg-[var(--wd-bg-surface-alt)]/60 ${meta.rowBg}`}
               >
                 <span className="mt-0.5 shrink-0" style={{ color: meta.color }} title={meta.label}>
-                  <Icon name={meta.icon} size="sm" />
+                  <Icon name={meta.icon} size="xs" />
                 </span>
 
                 <div className="min-w-0 flex-1 space-y-0.5">
-                  <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
-                    <span
-                      className="text-[11px] font-semibold tracking-wide uppercase"
-                      style={{ color: meta.color }}
-                    >
-                      {meta.label}
-                    </span>
-                    <p className="wd-selectable min-w-0 flex-1 break-words text-[12.5px] font-medium leading-snug text-[var(--wd-text-primary)]">
-                      {entry.message}
-                    </p>
-                  </div>
+                  <p className={`wd-mono wd-selectable min-w-0 break-words text-[12px] leading-snug ${msgColor}`}>
+                    {entry.message}
+                  </p>
                   {entry.detail && (
-                    <p className="wd-mono wd-selectable break-words text-[11.5px] leading-relaxed text-[var(--wd-text-secondary)]">
+                    <p className="wd-mono wd-selectable break-words text-[11px] leading-snug text-[var(--wd-text-muted)]">
                       {entry.detail}
                     </p>
                   )}
                 </div>
 
-                <div className="flex shrink-0 items-center gap-2 pt-0.5">
-                  <span className="wd-mono wd-selectable hidden text-[11px] text-[var(--wd-text-muted)] sm:inline">
-                    {entry.source}
-                  </span>
-                  <div className="sm:opacity-0 sm:transition-opacity sm:group-hover:opacity-100 sm:focus-within:opacity-100">
-                    <CopyButton
-                      text={copyLine}
-                      ariaLabel={`Copy ${meta.label.toLowerCase()} message`}
-                      title="Copy message"
-                    />
-                  </div>
+                <div className="flex shrink-0 items-center gap-1.5 sm:opacity-0 sm:transition-opacity sm:group-hover:opacity-100 sm:focus-within:opacity-100">
+                  <CopyButton
+                    text={copyLine}
+                    ariaLabel={`Copy ${meta.label.toLowerCase()} message`}
+                    title="Copy line"
+                  />
                 </div>
               </div>
             );

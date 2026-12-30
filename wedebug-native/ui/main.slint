@@ -43,7 +43,7 @@ export {
 }
 
 export component MainWindow inherits Window {
-    title: "WeDebug — Website Debugger (v0.16.8-beta)";
+    title: "WeDebug — Website Debugger (v0.16.9-beta)";
     icon: @image-url("../assets/app-icon.svg");
     no-frame: true;
     min-width: 720px;
@@ -108,7 +108,7 @@ export component MainWindow inherits Window {
     }
 
     // Version, layout & active debugger tab state bridged from Rust
-    in property <string> app-version: "0.16.8-beta";
+    in property <string> app-version: "0.16.9-beta";
     in-out property <string> nav-mode: "dock";
     in-out property <bool> settings-open: false;
     in-out property <bool> reload-menu-open: false;
@@ -1000,25 +1000,10 @@ export component MainWindow inherits Window {
                                         alignment: center;
                                         horizontal-stretch: 0;
                                         ActionButton {
-                                            label: "Page Preview";
+                                            label: "Web Preview";
                                             icon-commands: RemixIcons.eye;
                                             height: 26px;
                                             min-width: 108px;
-                                            primary: root.preview-mode == "dom";
-                                            clicked => {
-                                                root.preview-mode = "dom";
-                                                root.set-preview-mode("dom");
-                                            }
-                                        }
-                                    }
-
-                                    VerticalLayout {
-                                        alignment: center;
-                                        horizontal-stretch: 0;
-                                        ActionButton {
-                                            label: "Live Screen";
-                                            height: 26px;
-                                            min-width: 88px;
                                             primary: root.preview-mode == "web";
                                             clicked => {
                                                 root.preview-mode = "web";
@@ -1030,7 +1015,41 @@ export component MainWindow inherits Window {
                                         }
                                     }
 
-                                    Rectangle { horizontal-stretch: 1; }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        horizontal-stretch: 0;
+                                        ActionButton {
+                                            label: "DOM Map";
+                                            height: 26px;
+                                            min-width: 82px;
+                                            primary: root.preview-mode == "dom";
+                                            clicked => {
+                                                root.preview-mode = "dom";
+                                                root.set-preview-mode("dom");
+                                            }
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        horizontal-stretch: 1;
+                                        clip: true;
+                                        HorizontalLayout {
+                                            padding-left: 8px;
+                                            padding-right: 8px;
+                                            VerticalLayout {
+                                                alignment: center;
+                                                horizontal-stretch: 1;
+                                                if root.preview-mode == "web" && root.has-preview-image && root.preview-note != "": Text {
+                                                    text: root.preview-note;
+                                                    horizontal-stretch: 1;
+                                                    font-family: Theme.font-mono;
+                                                    font-size: Theme.font-xs;
+                                                    color: Theme.text-muted;
+                                                    overflow: elide;
+                                                }
+                                            }
+                                        }
+                                    }
 
                                     VerticalLayout {
                                         alignment: center;
@@ -1203,9 +1222,9 @@ export component MainWindow inherits Window {
                                         HorizontalLayout {
                                             alignment: center;
                                             ActionButton {
-                                                label: "Back to Page Preview";
+                                                label: "Open DOM Map";
                                                 height: 28px;
-                                                min-width: 164px;
+                                                min-width: 140px;
                                                 clicked => {
                                                     root.preview-mode = "dom";
                                                     root.set-preview-mode("dom");
@@ -1213,14 +1232,6 @@ export component MainWindow inherits Window {
                                             }
                                         }
                                     }
-                                }
-
-                                if root.has-preview-image: Text {
-                                    text: root.preview-note != "" ? root.preview-note : "Click anywhere on the preview to pick that element in Elements.";
-                                    font-family: Theme.font-mono;
-                                    font-size: Theme.font-xs;
-                                    color: Theme.text-muted;
-                                    overflow: elide;
                                 }
                             }
 

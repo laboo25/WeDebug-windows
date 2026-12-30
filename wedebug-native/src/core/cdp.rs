@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use std::path::Path;
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 #[cfg(target_os = "windows")]
 use std::os::windows::process::CommandExt;
@@ -914,6 +914,13 @@ fn system_browser_candidates() -> &'static [&'static str] {
     }
 }
 
+fn is_complete_png(bytes: &[u8]) -> bool {
+    // Standard PNG signature (8 bytes) + minimum chunks + IEND chunk trailer (12 bytes)
+    const PNG_SIG: &[u8] = b"\x89PNG\r\n\x1a\n";
+    const PNG_IEND: &[u8] = b"IEND\xaeB`\x82";
+    bytes.len() >= 64 && bytes.starts_with(PNG_SIG) && bytes.ends_with(PNG_IEND)
+}
+
 /// Captures a real rendered webpage PNG silently in the background using the user's
 /// already-installed system browser (Edge / Chrome / Brave) in headless mode —
 /// zero bundled browser engine and zero visible popup windows.
@@ -931,13 +938,12 @@ pub async fn capture_headless_screenshot(url: &str) -> Result<PreviewScreenshot,
             .map(|d| d.as_nanos())
             .unwrap_or(0);
         let tmp_root = std::env::temp_dir().join(format!("wedebug-preview-{}", stamp));
-        let profile_dir = tmp_root.join("profile");
-        let shot_path = tmp_root.join("preview.png");
-        let _ = std::fs::create_dir_all(&profile_dir);
+        let _ = std::fs::create_dir_all(&tmp_root);
 
         let result = (|| -> Result<PreviewScreenshot, String> {
             let mut last_err = String::new();
             let mut spawned_ok = false;
+            let mut attempt_idx: u32 = 0;
 
             for bin in system_browser_candidates() {
                 let is_abs = bin.contains('\\') || bin.contains('/');
@@ -945,60 +951,95 @@ pub async fn capture_headless_screenshot(url: &str) -> Result<PreviewScreenshot,
                     continue;
                 }
 
-                let mut cmd = Command::new(bin);
-                cmd.args([
-                    "--headless=new",
-                    "--disable-gpu",
-                    "--no-first-run",
-                    "--no-default-browser-check",
-                    "--disable-background-networking",
-                    "--disable-extensions",
-                    "--hide-scrollbars",
-                    "--window-size=1280,800",
-                    "--virtual-time-budget=4500",
-                ]);
-                cmd.arg(format!("--user-data-dir={}", profile_dir.display()));
-                cmd.arg(format!("--screenshot={}", shot_path.display()));
-                cmd.arg(&target_url);
+                // Try modern headless first, then legacy headless if a browser version rejects/exits early
+                for headless_flag in ["--headless=new", "--headless"] {
+                    attempt_idx += 1;
+                    let attempt_dir = tmp_root.join(format!("a{}", attempt_idx));
+                    let profile_dir = attempt_dir.join("profile");
+                    let shot_path = attempt_dir.join("preview.png");
+                    let _ = std::fs::create_dir_all(&profile_dir);
+                    let _ = std::fs::remove_file(&shot_path);
 
-                #[cfg(target_os = "windows")]
-                {
-                    // CREATE_NO_WINDOW prevents any console flash during background capture
-                    cmd.creation_flags(0x0800_0000);
-                }
+                    let mut cmd = Command::new(bin);
+                    cmd.args([
+                        headless_flag,
+                        "--disable-gpu",
+                        "--no-first-run",
+                        "--no-default-browser-check",
+                        "--disable-extensions",
+                        "--hide-scrollbars",
+                        "--window-size=1280,800",
+                        "--timeout=10000",
+                    ]);
+                    cmd.arg(format!("--user-data-dir={}", profile_dir.display()));
+                    cmd.arg(format!("--screenshot={}", shot_path.display()));
+                    cmd.arg(&target_url);
+                    // Detach stdio explicitly — required in Windows GUI subsystem apps (#![windows_subsystem = "windows"])
+                    cmd.stdin(Stdio::null())
+                        .stdout(Stdio::null())
+                        .stderr(Stdio::null());
 
-                match cmd.spawn() {
-                    Ok(mut child) => {
-                        spawned_ok = true;
-                        let deadline = Instant::now() + Duration::from_secs(15);
-                        loop {
-                            match child.try_wait() {
-                                Ok(Some(_)) => break,
-                                Ok(None) if Instant::now() < deadline => {
-                                    std::thread::sleep(Duration::from_millis(120));
-                                }
-                                Ok(None) => {
-                                    let _ = child.kill();
-                                    let _ = child.wait();
-                                    break;
-                                }
-                                Err(err) => {
-                                    last_err = format!("Preview process error: {}", err);
-                                    break;
-                                }
-                            }
-                        }
-
-                        if let Ok(bytes) = std::fs::read(&shot_path) {
-                            if !bytes.is_empty() {
-                                return decode_png_preview(&bytes, 1280.0, 800.0, target_url.clone());
-                            }
-                        }
-                        last_err = "Headless browser finished without writing a preview screenshot.".into();
-                        break;
+                    #[cfg(target_os = "windows")]
+                    {
+                        // CREATE_NO_WINDOW prevents any console flash during background capture
+                        cmd.creation_flags(0x0800_0000);
                     }
-                    Err(err) => {
-                        last_err = format!("Could not launch {}: {}", bin, err);
+
+                    match cmd.spawn() {
+                        Ok(mut child) => {
+                            spawned_ok = true;
+                            let deadline = Instant::now() + Duration::from_secs(18);
+                            let mut exited = false;
+                            let mut found_complete_png = false;
+
+                            while Instant::now() < deadline {
+                                // Return immediately once Chromium finishes flushing a valid PNG
+                                // (even if Edge Startup Boost / helper processes keep running)
+                                if let Ok(bytes) = std::fs::read(&shot_path) {
+                                    if is_complete_png(&bytes) {
+                                        found_complete_png = true;
+                                        break;
+                                    }
+                                }
+                                match child.try_wait() {
+                                    Ok(Some(_)) => {
+                                        exited = true;
+                                        break;
+                                    }
+                                    Ok(None) => {
+                                        std::thread::sleep(Duration::from_millis(120));
+                                    }
+                                    Err(err) => {
+                                        last_err = format!("Preview process error ({}): {}", bin, err);
+                                        break;
+                                    }
+                                }
+                            }
+
+                            if found_complete_png {
+                                std::thread::sleep(Duration::from_millis(80));
+                            }
+                            if !exited {
+                                let _ = child.kill();
+                                let _ = child.wait();
+                            }
+
+                            if let Ok(bytes) = std::fs::read(&shot_path) {
+                                if is_complete_png(&bytes) {
+                                    return decode_png_preview(&bytes, 1280.0, 800.0, target_url.clone());
+                                }
+                            }
+
+                            last_err = format!(
+                                "Browser ({}, {}) finished without saving preview PNG.",
+                                bin, headless_flag
+                            );
+                        }
+                        Err(err) => {
+                            last_err = format!("Could not launch {}: {}", bin, err);
+                            // If this binary cannot be spawned at all, skip alternate flag and try next browser
+                            break;
+                        }
                     }
                 }
             }

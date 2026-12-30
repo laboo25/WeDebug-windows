@@ -728,11 +728,8 @@ fn trigger_inspection(
             let cdp_attached = cdp_ws.is_some();
             if let Some(ui) = ui_weak.upgrade() {
                 sync_browser_ui(&ui, &registry, &guard);
-                if cdp_attached {
-                    ui.set_preview_mode("web".into());
-                } else {
-                    ui.set_preview_mode("dom".into());
-                }
+                // Always open directly in browser-like Web Preview when a URL finishes loading
+                ui.set_preview_mode("web".into());
                 if hard_reload {
                     ui.set_status_summary("Hard reloaded (cache bypassed)".into());
                 }
@@ -832,14 +829,13 @@ fn trigger_preview_capture(
                         ui.set_preview_note(
                             if use_cdp {
                                 format!(
-                                    "{}×{} · {} — Click preview to pick element",
+                                    "{}×{} · Live — Click preview to pick element",
                                     shot.viewport_width as i32,
-                                    shot.viewport_height as i32,
-                                    shot.target_url
+                                    shot.viewport_height as i32
                                 )
                             } else {
                                 format!(
-                                    "{}×{} · Live Preview — Attach CDP to pick elements",
+                                    "{}×{} · Live Preview — Click any tool below",
                                     shot.viewport_width as i32,
                                     shot.viewport_height as i32
                                 )
@@ -848,6 +844,7 @@ fn trigger_preview_capture(
                         );
                     }
                     Err(err) => {
+                        ui.set_preview_mode("web".into());
                         ui.set_preview_note(err.clone().into());
                         if !is_auto {
                             ui.set_error_message(err.into());
@@ -1587,11 +1584,17 @@ async fn main() -> Result<(), slint::PlatformError> {
 
     // Toggle click-to-select Element Pick Mode
     let win_pick = window.as_weak();
+    let state_pick = Arc::clone(&browser_state);
     window.on_toggle_pick_mode(move || {
+        let cdp_attached = state_pick
+            .lock()
+            .ok()
+            .and_then(|g| g.active_cdp_ws_url.as_ref().map(|_| ()))
+            .is_some();
         if let Some(ui) = win_pick.upgrade() {
             let next = !ui.get_is_pick_mode();
             ui.set_is_pick_mode(next);
-            if next {
+            if next && !cdp_attached {
                 ui.set_preview_mode("dom".into());
             }
         }

@@ -5,6 +5,23 @@ Every project update must add or update its corresponding entry in this file and
 
 ---
 
+## `0.16.9-beta` — Reliable In-App Live Web Preview on URL Hit
+**Type:** Critical Bug Fix  
+**Release Files:** `WeDebug-v0.16.9-setup-x64.exe` · `WeDebug-v0.16.9-portable-x64.exe`
+
+### Fixed
+- **Defaulted URL Hits Directly to Browser-Like Web Preview (`wedebug-native/src/main.rs`, `ui/main.slint`)**:
+  - Previously, `trigger_inspection` forced `preview_mode = "dom"` whenever CDP was not manually attached, hiding both the live browser preview and any headless capture error behind a text DOM outline.
+  - Every successful URL hit now opens immediately in **`Web Preview`** (`"web"`) mode, with **`Web Preview`** promoted as the primary left tab and **`DOM Map`** as the secondary option.
+  - Moved the compact preview status caption into the preview top header bar so it never hides behind the Floating Bottom Dock, and preserved `"web"` mode on Pick Mode toggle when CDP is attached.
+- **Fixed Silent Headless Screenshot Failure on Windows (`wedebug-native/src/core/cdp.rs`)**:
+  - Removed hanging `--virtual-time-budget=4500` and resource-blocking `--disable-background-networking` flags.
+  - Added explicit `Stdio::null()` detachment (required in Windows `#![windows_subsystem = "windows"]` GUI builds), `--timeout=10000`, per-attempt isolated profiles, and `--headless=new` → `--headless` fallback across **all** installed browsers (`msedge.exe`, `chrome.exe`, `brave.exe`) without prematurely aborting on the first browser exit.
+  - Added `is_complete_png()` polling (`\x89PNG\r\n\x1a\n` header + `IEND` chunk trailer) to return the rendered preview immediately once flushed — even when background helper processes stay alive.
+- **Version Sync**: Bumped version **`0.16.9-beta`** across all active files and EXE filenames.
+
+---
+
 ## `0.16.8-beta` — Fixed Stuck Window Drag & Unresponsive Clicks/Input
 **Type:** Critical Bug Fix  
 **Release Files:** `WeDebug-v0.16.8-setup-x64.exe` · `WeDebug-v0.16.8-portable-x64.exe`

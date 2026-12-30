@@ -1,13 +1,13 @@
 # WeDebug — Beta Version Roadmap (`beta-version.md`)
 
-**Current Version:** `0.16.8-beta`  
-**Previous Version:** `0.16.7-beta`  
+**Current Version:** `0.16.9-beta`  
+**Previous Version:** `0.16.8-beta`  
 **Version Structure:** `major update.add new feature.fix bugs`  
 **GitHub Tag Policy:** Always unique (`v<version>`, automatically appending `-b<run_number>` if that tag already exists remotely)  
 **Main Project:** `wedebug-native/` (Rust + Slint, MIT License)  
 **Release Files (GitHub Release — no workflow artifact upload):**  
-- Setup Installer: `WeDebug-v0.16.8-setup-x64.exe`  
-- Portable Executable: `WeDebug-v0.16.8-portable-x64.exe`  
+- Setup Installer: `WeDebug-v0.16.9-setup-x64.exe`  
+- Portable Executable: `WeDebug-v0.16.9-portable-x64.exe`  
 
 ## Beta Phases Status
 
@@ -44,12 +44,18 @@
 | Phase 29 | macOS Color System & Centralized Style Tokens | Complete | Upgraded native Slint (`Theme.*`) and simulator (`--wd-*` CSS variables) to cohesive macOS Sonoma/Sequoia light/dark palettes, centralized shadow/radius/motion/tooltip tokens, eliminated hardcoded hex/radius/shadow literals in reusable components and views, refined `ActionButton` and `SegmentButton` hairlines, and bumped to `0.16.6-beta`. |
 | Phase 30 | Clean Home Page & Deduplicated Recent URLs | Complete | Hid Floating Bottom Dock, Sidebar, and `Remote Mobile` tool button on the Home screen, upgraded **Recent URLs** with canonical URL deduplication (ignoring `www.`, trailing `/`, default ports, `#hash`), update-in-place relative timestamps, and persistent native `recent-urls.cfg` storage (`0.16.7-beta`). |
 | Phase 31 | Stuck Window Drag & Input Freeze Fix | Complete | Deferred Win32 `WM_NCLBUTTONDOWN` drag/resize and `WM_EXITSIZEMOVE` pointer resets outside Slint's `pointer-event` / `WndProc` stack via `schedule_nc_action()` (clears `mouse_grabber` before `ReleaseCapture()` + `IN_NC_ACTION` RAII guard + `SM_SWAPBUTTON`), and introduced reusable `WindowDragArea` with a `3px` drag threshold (`0.16.8-beta`). |
+| Phase 32 | Reliable In-App Live Web Preview Fix | Complete | Defaulted every URL hit directly to browser-like `Web Preview` (`"web"`) mode, moved status caption into the preview header bar, fixed 7 silent Windows headless screenshot bugs (`Stdio::null()`, removed `--virtual-time-budget` / `--disable-background-networking`, added `--timeout=10000`, `--headless=new`→`--headless` fallback across all installed browsers, isolated per-attempt profiles, and `is_complete_png()` polling), and bumped to `0.16.9-beta`. |
 
 ## Version-by-Version Change Log
 
 > Full detailed changelog lives in [`CHANGELOG.md`](./CHANGELOG.md). Every future version update must update both `beta-version.md` and `CHANGELOG.md`.
 
-### `0.16.8-beta` (Current — Critical Bug Fix)
+### `0.16.9-beta` (Current — Critical Bug Fix)
+- **Fixed:** URL hits previously forced `DOM Map` (`"dom"`) when CDP was not attached, and `capture_headless_screenshot()` silently failed or hung on Windows GUI builds.
+- **Fixed:** Headless capture now detaches stdio (`Stdio::null()`), removes hanging `--virtual-time-budget` / `--disable-background-networking`, adds `--timeout=10000`, tries `--headless=new` and `--headless` across Edge/Chrome/Brave without breaking early, and polls for a complete PNG before killing lingering helpers.
+- **Changed:** Promoted **`Web Preview`** as the primary left preview tab, moved preview caption into the header bar clear of the Floating Bottom Dock, and bumped all version strings and EXE filenames to `0.16.9`.
+
+### `0.16.8-beta` (Critical Bug Fix)
 - **Fixed:** Re-entrant Win32 `WM_NCLBUTTONDOWN` / `try_dispatch_event(PointerReleased)` bug that left Slint's `mouse_grabber` stuck on the titlebar drag area, making clicks anywhere on buttons or the URL input drag the window instead.
 - **Added:** Deferred `native_frame::schedule_nc_action()` (clears Slint pointer grab before `ReleaseCapture()`, RAII `IN_NC_ACTION` guard, `SM_SWAPBUTTON` support, deferred `WM_EXITSIZEMOVE` reset) and reusable `WindowDragArea` component (`3px` drag threshold).
 - **Changed:** Bumped all version strings and EXE filenames to `0.16.8`.

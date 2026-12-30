@@ -22,6 +22,7 @@ export interface BrowserChromeProps {
   onBack: () => void;
   onForward: () => void;
   onReload: () => void;
+  onHardReload: () => void;
   onUrlInputChange: (val: string) => void;
   onClearUrl: () => void;
   onSubmitUrl: (e: FormEvent) => void;
@@ -91,6 +92,7 @@ export function BrowserChrome({
   onBack,
   onForward,
   onReload,
+  onHardReload,
   onUrlInputChange,
   onClearUrl,
   onSubmitUrl,
@@ -107,21 +109,44 @@ export function BrowserChrome({
   onCloseWindow,
 }: BrowserChromeProps) {
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [reloadMenuOpen, setReloadMenuOpen] = useState(false);
+  const [isHoldingReload, setIsHoldingReload] = useState(false);
   const settingsRef = useRef<HTMLDivElement | null>(null);
+  const reloadMenuRef = useRef<HTMLDivElement | null>(null);
+  const holdTimerRef = useRef<number | null>(null);
+  const holdTriggeredRef = useRef(false);
   const canGoBack = activeTab.historyIndex > 0;
   const canGoForward = activeTab.historyIndex < activeTab.history.length - 1;
   const hasReport = Boolean(activeTab.report);
   const showHeaderBrand = navMode === 'dock' || !sidebarOpen;
 
+  const clearHoldTimer = () => {
+    if (holdTimerRef.current !== null) {
+      window.clearTimeout(holdTimerRef.current);
+      holdTimerRef.current = null;
+    }
+    setIsHoldingReload(false);
+  };
+
   useEffect(() => {
-    if (!settingsOpen) return;
+    return () => clearHoldTimer();
+  }, []);
+
+  useEffect(() => {
+    if (!settingsOpen && !reloadMenuOpen) return;
     const onPointerDown = (e: MouseEvent) => {
-      if (settingsRef.current && !settingsRef.current.contains(e.target as Node)) {
+      if (settingsOpen && settingsRef.current && !settingsRef.current.contains(e.target as Node)) {
         setSettingsOpen(false);
+      }
+      if (reloadMenuOpen && reloadMenuRef.current && !reloadMenuRef.current.contains(e.target as Node)) {
+        setReloadMenuOpen(false);
       }
     };
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setSettingsOpen(false);
+      if (e.key === 'Escape') {
+        setSettingsOpen(false);
+        setReloadMenuOpen(false);
+      }
     };
     document.addEventListener('mousedown', onPointerDown);
     document.addEventListener('keydown', onKeyDown);
@@ -129,7 +154,7 @@ export function BrowserChrome({
       document.removeEventListener('mousedown', onPointerDown);
       document.removeEventListener('keydown', onKeyDown);
     };
-  }, [settingsOpen]);
+  }, [settingsOpen, reloadMenuOpen]);
 
   return (
     <header className="relative z-30 shrink-0 border-b border-[var(--line)] bg-[var(--bar)]">
@@ -282,19 +307,100 @@ export function BrowserChrome({
             size="lg"
             className="hidden sm:inline-flex"
           />
-          <ToolbarIconButton
-            icon="refresh"
-            label={activeTab.isLoading ? 'Loading page' : 'Reload and inspect'}
-            onClick={onReload}
-            disabled={activeTab.isLoading || !activeTab.urlInput.trim()}
-            size="md"
-          />
+          <div ref={reloadMenuRef} className="relative">
+            <button
+              type="button"
+              disabled={activeTab.isLoading || !activeTab.urlInput.trim()}
+              aria-label={activeTab.isLoading ? 'Loading page' : 'Reload (hold or right-click for Hard Reload)'}
+              aria-haspopup="menu"
+              aria-expanded={reloadMenuOpen}
+              title="Reload · Hold or right-click for Hard Reload"
+              onMouseDown={(e) => {
+                if (e.button !== 0 || activeTab.isLoading || !activeTab.urlInput.trim()) return;
+                holdTriggeredRef.current = false;
+                setIsHoldingReload(true);
+                holdTimerRef.current = window.setTimeout(() => {
+                  holdTriggeredRef.current = true;
+                  setIsHoldingReload(false);
+                  onHardReload();
+                }, 480);
+              }}
+              onMouseUp={clearHoldTimer}
+              onMouseLeave={clearHoldTimer}
+              onClick={() => {
+                if (holdTriggeredRef.current) {
+                  holdTriggeredRef.current = false;
+                  return;
+                }
+                setReloadMenuOpen(false);
+                onReload();
+              }}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                clearHoldTimer();
+                if (activeTab.isLoading || !activeTab.urlInput.trim()) return;
+                setReloadMenuOpen((prev) => !prev);
+              }}
+              className={`wd-focus inline-flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[7px] transition-colors duration-100 hover:bg-[var(--wd-bg-hover)] hover:text-[var(--text)] disabled:pointer-events-none disabled:opacity-35 ${
+                isHoldingReload
+                  ? 'bg-[var(--wd-accent-soft)] text-[var(--accent)] ring-1 ring-[var(--accent)]'
+                  : reloadMenuOpen
+                    ? 'bg-[var(--sel)] text-[var(--text)]'
+                    : 'text-[var(--muted)]'
+              }`}
+            >
+              <Icon
+                name="refresh"
+                size="md"
+                className={activeTab.isLoading ? 'animate-spin' : ''}
+              />
+            </button>
+
+            {reloadMenuOpen && (
+              <div
+                role="menu"
+                aria-label="Reload options"
+                className="wd-dock-shadow absolute top-[36px] left-0 z-50 w-[212px] rounded-[10px] border border-[var(--line)] bg-[var(--side)] p-1.5 text-[12px]"
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setReloadMenuOpen(false);
+                    onReload();
+                  }}
+                  className="wd-focus flex h-[30px] w-full items-center justify-between gap-2 rounded-[6px] px-2.5 text-left text-[var(--text)] transition-colors hover:bg-[var(--wd-bg-hover)]"
+                >
+                  <span className="flex items-center gap-2">
+                    <Icon name="refresh" size="xs" className="text-[var(--muted)]" />
+                    <span>Reload</span>
+                  </span>
+                  <span className="wd-mono text-[10.5px] text-[var(--muted)]">Ctrl+R</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setReloadMenuOpen(false);
+                    onHardReload();
+                  }}
+                  className="wd-focus flex h-[30px] w-full items-center justify-between gap-2 rounded-[6px] px-2.5 text-left font-medium text-[var(--text)] transition-colors hover:bg-[var(--wd-bg-hover)]"
+                >
+                  <span className="flex items-center gap-2">
+                    <Icon name="refresh" size="xs" className="text-[var(--accent)]" />
+                    <span>Hard Reload</span>
+                  </span>
+                  <span className="wd-mono text-[10.5px] text-[var(--muted)]">No cache</span>
+                </button>
+              </div>
+            )}
+          </div>
         </div>
 
-        {/* Address Field with Inline Inspect Button */}
+        {/* Address Field with Inline Arrow Submit Button */}
         <form
           onSubmit={onSubmitUrl}
-          className="flex h-[30px] flex-[1_1_220px] items-center gap-1.5 rounded-[8px] bg-[var(--fill)] pr-[3px] pl-[11px] focus-within:outline focus-within:outline-1 focus-within:outline-[var(--accent)]"
+          className="flex h-[30px] flex-[1_1_220px] items-center gap-1 rounded-[8px] bg-[var(--fill)] pr-[3px] pl-[11px] focus-within:outline focus-within:outline-1 focus-within:outline-[var(--accent)]"
         >
           <input
             ref={addressInputRef}
@@ -320,9 +426,15 @@ export function BrowserChrome({
           <button
             type="submit"
             disabled={activeTab.isLoading}
-            className="wd-focus wd-btn-hover inline-flex h-[24px] shrink-0 items-center justify-center rounded-[6px] bg-[var(--primary)] px-3 text-[12px] font-semibold text-white transition-[filter] duration-100 disabled:pointer-events-none disabled:opacity-50"
+            aria-label={activeTab.isLoading ? 'Loading URL' : 'Go and inspect URL'}
+            title={activeTab.isLoading ? 'Inspecting...' : 'Go & Inspect'}
+            className="wd-focus wd-btn-hover inline-flex h-[24px] w-[28px] shrink-0 items-center justify-center rounded-[6px] bg-[var(--primary)] text-white transition-[filter] duration-100 disabled:pointer-events-none disabled:opacity-50"
           >
-            {activeTab.isLoading ? 'Checking...' : 'Inspect'}
+            <Icon
+              name={activeTab.isLoading ? 'refresh' : 'arrow-right'}
+              size="sm"
+              className={activeTab.isLoading ? 'animate-spin' : ''}
+            />
           </button>
         </form>
 
@@ -352,7 +464,7 @@ export function BrowserChrome({
           </button>
         </div>
 
-        {/* Segmented Control: Pick | Split | Float */}
+        {/* Segmented Control: Pick | Split | Popup */}
         <div
           role="group"
           aria-label="Inspect layout mode"
@@ -377,7 +489,7 @@ export function BrowserChrome({
             onClick={() => onChangeLayoutMode(layoutMode === 'split' ? 'standard' : 'split')}
             disabled={!hasReport}
             aria-pressed={layoutMode === 'split'}
-            title="Split screen Web Preview + DevTools"
+            title="Split view (Preview + Inspector)"
             className={`wd-focus inline-flex h-[24px] items-center rounded-[6px] px-2.5 text-[12px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-45 ${
               layoutMode === 'split'
                 ? 'bg-[var(--raised)] font-semibold text-[var(--text)]'
@@ -391,14 +503,14 @@ export function BrowserChrome({
             onClick={() => onChangeLayoutMode(layoutMode === 'floating' ? 'standard' : 'floating')}
             disabled={!hasReport}
             aria-pressed={layoutMode === 'floating'}
-            title="Floating draggable DevTools"
+            title="Open inspector in a relative popup modal"
             className={`wd-focus inline-flex h-[24px] items-center rounded-[6px] px-2.5 text-[12px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-45 ${
               layoutMode === 'floating'
                 ? 'bg-[var(--raised)] font-semibold text-[var(--text)]'
                 : 'text-[var(--muted)] hover:text-[var(--text)]'
             }`}
           >
-            Float
+            Popup
           </button>
         </div>
 

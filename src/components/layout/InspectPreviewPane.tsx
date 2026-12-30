@@ -60,6 +60,7 @@ export interface InspectPreviewPaneProps {
   isPickMode: boolean;
   onTogglePickMode: () => void;
   onSelectElement: (index: number) => void;
+  dockVisible?: boolean;
 }
 
 /**
@@ -72,6 +73,7 @@ export function InspectPreviewPane({
   isPickMode,
   onTogglePickMode,
   onSelectElement,
+  dockVisible = false,
 }: InspectPreviewPaneProps) {
   const [viewport, setViewport] = useState<PreviewViewport>('desktop');
   const [source, setSource] = useState<PreviewSource>(() => (report.previewHtml || report.htmlSnippet ? 'web' : 'dom'));
@@ -281,15 +283,17 @@ export function InspectPreviewPane({
 
       {/* Live Preview Canvas */}
       <div
-        className={`min-h-0 flex-1 overflow-auto p-4 ${isPickMode ? 'cursor-crosshair' : ''}`}
+        className={`flex min-h-0 flex-1 flex-col overflow-auto p-3 sm:p-4 ${
+          dockVisible ? 'pb-[64px]' : ''
+        } ${isPickMode ? 'cursor-crosshair' : ''}`}
         onMouseLeave={() => setHoveredIndex(null)}
       >
         <div
-          className={`mx-auto w-full transition-[max-width] duration-200 ${getViewportWidthClass(viewport)}`}
+          className={`mx-auto flex w-full flex-1 flex-col transition-[max-width] duration-200 ${getViewportWidthClass(viewport)}`}
         >
-          <div className="overflow-hidden rounded-[var(--wd-radius-md)] border border-[var(--wd-border-subtle)] bg-[var(--wd-bg-surface)]">
+          <div className="flex min-h-[420px] flex-1 flex-col overflow-hidden rounded-[10px] border border-[var(--line)] bg-[var(--bg)]">
             {/* Minimal Viewport Header */}
-            <div className="flex items-center justify-between gap-2 border-b border-[var(--wd-border-subtle)] bg-[var(--wd-bg-surface-alt)] px-3 py-1.5 text-[11px] text-[var(--wd-text-muted)]">
+            <div className="flex h-[32px] shrink-0 items-center justify-between gap-2 border-b border-[var(--line)] bg-[var(--bar)] px-3 text-[11px] text-[var(--muted)]">
               <span className="wd-mono truncate">{report.finalUrl}</span>
               <span className="wd-mono shrink-0">
                 {viewport === 'mobile' ? '375px' : viewport === 'tablet' ? '768px' : 'Fluid'}
@@ -298,11 +302,11 @@ export function InspectPreviewPane({
 
             {source === 'dom' ? (
               nestedTree.length === 0 ? (
-                <p className="p-8 text-center text-[12.5px] text-[var(--wd-text-muted)]">
+                <p className="p-8 text-center text-[12.5px] text-[var(--muted)]">
                   No parsed HTML elements available for interactive picking.
                 </p>
               ) : (
-                <div className="space-y-2 p-3">
+                <div className="flex-1 space-y-2 overflow-auto p-3">
                   {nestedTree.map(renderVisualNode)}
                 </div>
               )
@@ -313,14 +317,14 @@ export function InspectPreviewPane({
                 srcDoc={
                   report.previewHtml ||
                   report.htmlSnippet ||
-                  '<p style="font-family:sans-serif;padding:16px">Empty HTML response.</p>'
+                  '<p style="font-family:Inter,-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;padding:16px">Empty HTML response.</p>'
                 }
-                className="h-[560px] w-full bg-white"
+                className="min-h-[420px] w-full flex-1 bg-white"
               />
             ) : (
-              <div className="flex flex-col">
+              <div className="flex min-h-0 flex-1 flex-col">
                 {report.frameBlockedReason && (
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--wd-border-subtle)] bg-[var(--wd-status-warn)]/10 px-3 py-2 text-[11.5px] text-[var(--wd-text-primary)]">
+                  <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] bg-[var(--wd-status-warn)]/10 px-3 py-2 text-[11.5px] text-[var(--text)]">
                     <span>
                       {report.frameBlockedReason}. Switch to <strong>Web Preview</strong> or open externally if blank.
                     </span>
@@ -339,7 +343,7 @@ export function InspectPreviewPane({
                   src={report.finalUrl}
                   sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
                   referrerPolicy="no-referrer"
-                  className="h-[560px] w-full bg-white"
+                  className="min-h-[420px] w-full flex-1 bg-white"
                 />
               </div>
             )}

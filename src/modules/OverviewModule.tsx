@@ -24,12 +24,13 @@ function OverviewView({ report }: ModuleContextProps) {
         subtitle={report.finalUrl}
       />
 
-      <KeyValueList rows={summaryRows} monoValues={false} />
+      <KeyValueList rows={summaryRows} monoValues={false} showCopyAll />
 
       {report.redirectChain.length > 0 && (
         <section className="space-y-2 border-t border-[var(--wd-border-subtle)] pt-5">
           <h3 className="text-sm font-semibold text-[var(--wd-text-primary)]">Redirect Chain</h3>
           <KeyValueList
+            showCopyAll
             rows={report.redirectChain.map((hop, idx) => ({
               key: `Hop ${idx + 1}`,
               value: hop.url,

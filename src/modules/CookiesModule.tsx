@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Button, FilterTabs, Icon, KeyValueList, PanelHeader, SearchField, SeverityLabel } from '../components/ui';
+import { Button, CopyButton, FilterTabs, Icon, KeyValueList, PanelHeader, SearchField, SeverityLabel } from '../components/ui';
 import { downloadJson } from '../core/format';
 import type { CookieDetailEntry, ModuleContextProps, SimulatorModule } from '../core/types';
 import { APP_INFO } from '../core/version';
@@ -14,7 +14,6 @@ function CookiesView({ report }: ModuleContextProps) {
   const [filter, setFilter] = useState<'all' | 'issues' | 'httponly' | 'js' | 'secure'>('all');
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<CookieDetailEntry | null>(null);
-  const [copied, setCopied] = useState(false);
 
   const counts = useMemo(() => {
     const list = report?.cookies ?? [];
@@ -59,16 +58,6 @@ function CookiesView({ report }: ModuleContextProps) {
     );
   };
 
-  const handleCopyFix = async (text: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1500);
-    } catch {
-      // Clipboard blocked in restricted context
-    }
-  };
-
   return (
     <div className="space-y-5">
       <PanelHeader
@@ -102,7 +91,7 @@ function CookiesView({ report }: ModuleContextProps) {
           rows={[
             {
               key: 'Set-Cookie',
-              value: 'No Set-Cookie headers were returned on the initial response. Use Attach CDP in wedebug-native/ for runtime browser cookies.',
+              value: 'No Set-Cookie headers were returned on the initial response. Attach CDP in the Windows app to inspect live browser cookies.',
               note: 'Static HTTP',
             },
           ]}
@@ -138,16 +127,16 @@ function CookiesView({ report }: ModuleContextProps) {
                           : 'hover:bg-[var(--wd-bg-surface-alt)]'
                       }`}
                     >
-                      <td className="wd-mono whitespace-nowrap px-3 py-2 font-semibold text-[var(--wd-text-primary)]">
+                      <td className="wd-mono wd-selectable whitespace-nowrap px-3 py-2 font-semibold text-[var(--wd-text-primary)]">
                         {cookie.name}
                       </td>
-                      <td className="wd-mono whitespace-nowrap px-3 py-2 text-[var(--wd-text-muted)]">
+                      <td className="wd-mono wd-selectable whitespace-nowrap px-3 py-2 text-[var(--wd-text-muted)]">
                         {cookie.valuePreview}
                       </td>
-                      <td className="wd-mono whitespace-nowrap px-3 py-2 text-[var(--wd-text-secondary)]">
+                      <td className="wd-mono wd-selectable whitespace-nowrap px-3 py-2 text-[var(--wd-text-secondary)]">
                         {cookie.domain}{cookie.path}
                       </td>
-                      <td className="wd-mono whitespace-nowrap px-3 py-2 text-[11.5px] text-[var(--wd-text-secondary)]">
+                      <td className="wd-mono wd-selectable whitespace-nowrap px-3 py-2 text-[11.5px] text-[var(--wd-text-secondary)]">
                         {[
                           cookie.httpOnly ? 'HttpOnly' : 'JS-readable',
                           cookie.secure ? 'Secure' : 'No Secure',
@@ -183,7 +172,7 @@ function CookiesView({ report }: ModuleContextProps) {
 
             {!selected ? (
               <p className="text-[12px] leading-relaxed text-[var(--wd-text-muted)]">
-                Select any cookie row to view expiry, flag breakdown, and a hardened `Set-Cookie` header recommendation.
+                Select any cookie row to view expiry, flag breakdown, and a recommended hardened Set-Cookie header.
               </p>
             ) : (
               <div className="space-y-3 text-[12px]">
@@ -212,17 +201,15 @@ function CookiesView({ report }: ModuleContextProps) {
 
                 <div className="space-y-1.5 border-t border-[var(--wd-border-subtle)] pt-3">
                   <span className="text-[11px] font-medium text-[var(--wd-text-muted)]">Recommended Header</span>
-                  <p className="wd-mono break-all rounded-[var(--wd-radius-sm)] bg-[var(--wd-bg-surface-alt)] px-2.5 py-1.5 text-[11px] text-[var(--wd-text-primary)]">
+                  <p className="wd-mono wd-selectable break-all rounded-[var(--wd-radius-sm)] bg-[var(--wd-bg-surface-alt)] px-2.5 py-1.5 text-[11px] text-[var(--wd-text-primary)]">
                     {buildRecommendedHeader(selected)}
                   </p>
-                  <Button
-                    size="sm"
+                  <CopyButton
+                    text={buildRecommendedHeader(selected)}
+                    label="Copy recommendation"
                     variant="secondary"
-                    onClick={() => void handleCopyFix(buildRecommendedHeader(selected))}
-                  >
-                    <Icon name={copied ? 'check' : 'copy'} size="xs" />
-                    <span>{copied ? 'Copied' : 'Copy recommendation'}</span>
-                  </Button>
+                    size="sm"
+                  />
                 </div>
               </div>
             )}

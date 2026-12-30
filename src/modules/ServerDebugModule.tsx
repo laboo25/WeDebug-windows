@@ -104,20 +104,20 @@ function ServerDebugView({ report }: ModuleContextProps) {
         </form>
 
         {probeError && (
-          <p className="text-xs text-[var(--wd-status-error)]">{probeError}</p>
+          <p className="wd-selectable text-xs text-[var(--wd-status-error)]">{probeError}</p>
         )}
 
         {probeResult && (
           <div className="space-y-3 pt-2">
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[var(--wd-text-secondary)]">
+            <div className="wd-selectable flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[var(--wd-text-secondary)]">
               <span className="wd-mono font-semibold text-[var(--wd-text-primary)]">
                 {probeResult.method} {probeResult.statusCode} {probeResult.statusText}
               </span>
-              <span>TTFB {formatMs(probeResult.ttfbMs)}</span>
-              <span>Size {formatBytes(probeResult.bodyBytes)}</span>
+              <span className="wd-tabular">TTFB {formatMs(probeResult.ttfbMs)}</span>
+              <span className="wd-tabular">Size {formatBytes(probeResult.bodyBytes)}</span>
               <span className="wd-mono">{probeResult.contentType}</span>
             </div>
-            <KeyValueList rows={probeResult.headers.slice(0, 12)} />
+            <KeyValueList rows={probeResult.headers.slice(0, 12)} showCopyAll />
             {probeResult.bodyPreview && (
               <CodeViewer
                 code={probeResult.bodyPreview}
@@ -135,7 +135,7 @@ function ServerDebugView({ report }: ModuleContextProps) {
             <h3 className="text-sm font-semibold text-[var(--wd-text-primary)]">
               Origin Server & Runtime Details
             </h3>
-            <KeyValueList rows={serverRows} monoValues={false} />
+            <KeyValueList rows={serverRows} monoValues={false} showCopyAll />
           </section>
 
           <section className="space-y-2 border-t border-[var(--wd-border-subtle)] pt-5">
@@ -144,6 +144,7 @@ function ServerDebugView({ report }: ModuleContextProps) {
             </h3>
             <KeyValueList
               rows={cookieRows}
+              showCopyAll
               emptyMessage="No Set-Cookie headers were sent by the origin."
             />
           </section>

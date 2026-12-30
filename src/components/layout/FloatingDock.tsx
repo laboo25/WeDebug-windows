@@ -19,6 +19,7 @@ export interface DockPosition {
 
 export interface FloatingDockProps {
   activeModuleId: string;
+  isHighlighted?: boolean;
   onSelectModule: (moduleId: string) => void;
   position: DockPosition;
   onPositionChange: (pos: DockPosition) => void;
@@ -28,13 +29,13 @@ export interface FloatingDockProps {
 }
 
 const EDGE_MARGIN = 8;
-const BASE_BOTTOM = 16;
+const BASE_BOTTOM = 12;
 
 function DockTooltip({ label }: { label: string }) {
   return (
     <span
       role="tooltip"
-      className="wd-dock-tooltip pointer-events-none absolute bottom-[50px] left-1/2 z-50 -translate-x-1/2 opacity-0 transition-opacity duration-100 group-hover:opacity-100 group-focus-visible:opacity-100"
+      className="wd-dock-tooltip pointer-events-none absolute bottom-[40px] left-1/2 z-50 -translate-x-1/2 opacity-0 transition-opacity duration-100 group-hover:opacity-100 group-focus-visible:opacity-100"
     >
       {label}
     </span>
@@ -42,14 +43,14 @@ function DockTooltip({ label }: { label: string }) {
 }
 
 /**
- * Floating bottom dock matching WeDebug Design Specification Section 5.1:
- * - Centered 16px from bottom, draggable via 6-dot grip (pointer capture + arrow keys + double-click reset)
- * - Always clamped 8px inside container bounds (including resize & expand)
- * - Minimizes to grip + active tool icon (clicking expands)
- * - Single elevation shadow in the UI (0 10px 30px rgba(0,0,0,.25))
+ * Floating bottom dock (compact standard size):
+ * - 30x30 buttons, 15px outline Remix Icons, 40px total dock height
+ * - Centered 12px from bottom, draggable via grip (pointer capture + arrow keys + double-click reset)
+ * - Always clamped 8px inside container bounds via stable ref-backed ResizeObserver
  */
 export function FloatingDock({
   activeModuleId,
+  isHighlighted = true,
   onSelectModule,
   position,
   onPositionChange,
@@ -58,6 +59,8 @@ export function FloatingDock({
   containerRef,
 }: FloatingDockProps) {
   const dockRef = useRef<HTMLElement | null>(null);
+  const positionRef = useRef<DockPosition>(position);
+  positionRef.current = position;
   const dragStateRef = useRef<{
     pointerId: number;
     startX: number;
@@ -90,26 +93,29 @@ export function FloatingDock({
     [containerRef],
   );
 
-  // Re-clamp on expand/minimize or container/dock resize
+  // Re-clamp on expand/minimize
   useLayoutEffect(() => {
-    const clamped = clampPosition(position);
-    if (clamped.x !== position.x || clamped.y !== position.y) {
+    const current = positionRef.current;
+    const clamped = clampPosition(current);
+    if (clamped.x !== current.x || clamped.y !== current.y) {
       onPositionChange(clamped);
     }
-  }, [clampPosition, minimized, onPositionChange, position]);
+  }, [clampPosition, minimized, onPositionChange]);
 
+  // Keep a single persistent ResizeObserver for smooth resize clamping without teardown churn
   useEffect(() => {
     const container = containerRef.current;
     if (!container || typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(() => {
-      const clamped = clampPosition(position);
-      if (clamped.x !== position.x || clamped.y !== position.y) {
+      const current = positionRef.current;
+      const clamped = clampPosition(current);
+      if (clamped.x !== current.x || clamped.y !== current.y) {
         onPositionChange(clamped);
       }
     });
     observer.observe(container);
     return () => observer.disconnect();
-  }, [clampPosition, containerRef, onPositionChange, position]);
+  }, [clampPosition, containerRef, onPositionChange]);
 
   const handleGripPointerDown = (e: ReactPointerEvent<HTMLButtonElement>) => {
     if (e.button !== 0) return;
@@ -169,9 +175,9 @@ export function FloatingDock({
       style={{
         transform: `translate(calc(-50% + ${position.x}px), ${position.y}px)`,
       }}
-      className="wd-dock-shadow absolute bottom-[16px] left-1/2 z-20 flex w-max max-w-[calc(100%-16px)] flex-wrap items-center gap-[2px] rounded-[18px] border border-[var(--line)] bg-[var(--side)] p-[6px] select-none"
+      className="wd-dock-shadow absolute bottom-[12px] left-1/2 z-40 flex w-max max-w-[calc(100%-16px)] flex-wrap items-center gap-[2px] rounded-[11px] border border-[var(--line)] bg-[var(--side)] p-[4px] select-none"
     >
-      {/* Drag Grip Handle (24px wide, 6-dot Remix Icon) */}
+      {/* Drag Grip Handle (18x30, 6-dot Remix Icon) */}
       <button
         type="button"
         aria-label="Move dock (drag, arrow keys, or double-click to reset)"
@@ -182,11 +188,11 @@ export function FloatingDock({
         onPointerCancel={handleGripPointerUp}
         onDoubleClick={() => onPositionChange({ x: 0, y: 0 })}
         onKeyDown={handleGripKeyDown}
-        className={`wd-focus group relative inline-flex h-[40px] w-[24px] shrink-0 touch-none items-center justify-center rounded-[11px] text-[var(--muted)] transition-colors hover:bg-[var(--wd-bg-win-hover)] hover:text-[var(--text)] ${
+        className={`wd-focus group relative inline-flex h-[30px] w-[18px] shrink-0 touch-none items-center justify-center rounded-[7px] text-[var(--muted)] transition-colors hover:bg-[var(--wd-bg-win-hover)] hover:text-[var(--text)] ${
           isDragging ? 'cursor-grabbing' : 'cursor-grab'
         }`}
       >
-        <Icon name="grip" size="md" />
+        <Icon name="grip" size="xs" className="text-[13px]" />
         <DockTooltip label="Drag dock (double-click resets)" />
       </button>
 
@@ -196,11 +202,9 @@ export function FloatingDock({
           onClick={onToggleMinimized}
           aria-label={`Expand dock (${activeEntry.label} active)`}
           aria-pressed="true"
-          className="wd-focus group relative inline-flex h-[40px] w-[40px] shrink-0 items-center justify-center rounded-[11px] bg-[var(--sel)] text-[var(--accent)] transition-colors hover:bg-[var(--wd-bg-win-hover)]"
+          className="wd-focus group relative inline-flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[7px] bg-[var(--sel)] text-[var(--accent)] transition-colors hover:bg-[var(--wd-bg-win-hover)]"
         >
-          <span className="inline-flex h-[20px] w-[20px] items-center justify-center text-[20px] leading-none">
-            <Icon name={activeEntry.icon} size="lg" className="text-[20px]" />
-          </span>
+          <Icon name={activeEntry.icon} size="sm" className="text-[15px]" />
           <DockTooltip label={`Expand dock · ${activeEntry.label}`} />
         </button>
       ) : (
@@ -209,7 +213,7 @@ export function FloatingDock({
             <Fragment key={group.label}>
               <div className="flex items-center gap-[2px]">
                 {group.items.map((item) => {
-                  const isActive = item.id === activeModuleId;
+                  const isActive = isHighlighted && item.id === activeModuleId;
                   return (
                     <button
                       key={item.id}
@@ -217,13 +221,13 @@ export function FloatingDock({
                       onClick={() => onSelectModule(item.id)}
                       aria-label={item.label}
                       aria-pressed={isActive}
-                      className={`wd-focus group relative inline-flex h-[40px] w-[40px] shrink-0 items-center justify-center rounded-[11px] transition-colors duration-100 ${
+                      className={`wd-focus group relative inline-flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[7px] transition-colors duration-100 ${
                         isActive
                           ? 'bg-[var(--sel)] text-[var(--accent)]'
                           : 'bg-transparent text-[var(--text)] hover:bg-[var(--wd-bg-win-hover)]'
                       }`}
                     >
-                      <Icon name={item.icon} size="lg" className="text-[20px]" />
+                      <Icon name={item.icon} size="sm" className="text-[15px]" />
                       <DockTooltip label={item.label} />
                     </button>
                   );
@@ -231,7 +235,7 @@ export function FloatingDock({
               </div>
               <span
                 aria-hidden="true"
-                className="mx-[4px] h-[24px] w-[1px] shrink-0 bg-[var(--line)]"
+                className="mx-[3px] h-[18px] w-[1px] shrink-0 bg-[var(--line)]"
               />
             </Fragment>
           ))}
@@ -241,9 +245,9 @@ export function FloatingDock({
             type="button"
             onClick={onToggleMinimized}
             aria-label="Minimize dock"
-            className="wd-focus group relative inline-flex h-[40px] w-[40px] shrink-0 items-center justify-center rounded-[11px] bg-transparent text-[var(--text)] transition-colors duration-100 hover:bg-[var(--wd-bg-win-hover)]"
+            className="wd-focus group relative inline-flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[7px] bg-transparent text-[var(--text)] transition-colors duration-100 hover:bg-[var(--wd-bg-win-hover)]"
           >
-            <Icon name="window-minimize" size="lg" className="text-[20px]" />
+            <Icon name="window-minimize" size="sm" className="text-[15px]" />
             <DockTooltip label="Minimize dock" />
           </button>
         </>

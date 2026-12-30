@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { safeExternalUrl } from '../core/format';
 import type { ModuleContextProps, SimulatorModule } from '../core/types';
-import { FilterTabs, Icon, PanelHeader, SearchField } from '../components/ui';
+import { CopyButton, FilterTabs, Icon, PanelHeader, SearchField } from '../components/ui';
 
 type AssetFilter = 'all' | 'Script' | 'Stylesheet' | 'Image' | 'Link';
 
@@ -34,12 +34,21 @@ function AssetsView({ report }: ModuleContextProps) {
         title="Assets & Links"
         subtitle={`${report.assets.length} discovered scripts, stylesheets, images, and hyperlinks`}
         actions={
-          <SearchField
-            value={query}
-            onChange={setQuery}
-            placeholder="Filter URL or detail..."
-            ariaLabel="Filter assets and links"
-          />
+          <div className="flex flex-wrap items-center gap-2">
+            <SearchField
+              value={query}
+              onChange={setQuery}
+              placeholder="Filter URL or detail..."
+              ariaLabel="Filter assets and links"
+            />
+            <CopyButton
+              text={filtered.map((a) => a.url).join('\n')}
+              label="Copy URLs"
+              variant="secondary"
+              size="sm"
+              disabled={filtered.length === 0}
+            />
+          </div>
         }
       />
 
@@ -68,7 +77,8 @@ function AssetsView({ report }: ModuleContextProps) {
                 <th className="py-2 pr-4 font-medium">Type</th>
                 <th className="py-2 pr-4 font-medium">Resource URL</th>
                 <th className="py-2 pr-4 font-medium">Detail</th>
-                <th className="py-2 text-right font-medium">Scope</th>
+                <th className="py-2 pr-3 text-right font-medium">Scope</th>
+                <th className="w-8 py-2 text-right font-medium" aria-label="Copy" />
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--wd-border-subtle)]">
@@ -77,12 +87,12 @@ function AssetsView({ report }: ModuleContextProps) {
                 return (
                   <tr
                     key={`${asset.kind}-${asset.url}-${idx}`}
-                    className="transition-colors duration-100 hover:bg-[var(--wd-bg-surface-alt)]"
+                    className="group transition-colors duration-100 hover:bg-[var(--wd-bg-surface-alt)]/70"
                   >
-                    <td className="whitespace-nowrap py-2.5 pr-4 font-medium text-[var(--wd-text-primary)]">
+                    <td className="wd-selectable whitespace-nowrap py-2.5 pr-4 font-medium text-[var(--wd-text-primary)]">
                       {asset.kind}
                     </td>
-                    <td className="wd-mono max-w-[420px] truncate py-2.5 pr-4 text-[var(--wd-text-secondary)]">
+                    <td className="wd-mono wd-selectable max-w-[420px] truncate py-2.5 pr-4 text-[var(--wd-text-secondary)]">
                       {href ? (
                         <a
                           href={href}
@@ -99,7 +109,7 @@ function AssetsView({ report }: ModuleContextProps) {
                       )}
                     </td>
                     <td
-                      className={`whitespace-nowrap py-2.5 pr-4 ${
+                      className={`wd-selectable whitespace-nowrap py-2.5 pr-4 ${
                         asset.detail === 'missing alt' || asset.detail === 'blocking'
                           ? 'font-medium text-[var(--wd-status-warn)]'
                           : 'text-[var(--wd-text-secondary)]'
@@ -107,8 +117,17 @@ function AssetsView({ report }: ModuleContextProps) {
                     >
                       {asset.detail}
                     </td>
-                    <td className="whitespace-nowrap py-2.5 text-right text-[var(--wd-text-muted)]">
+                    <td className="wd-selectable whitespace-nowrap py-2.5 pr-3 text-right text-[var(--wd-text-muted)]">
                       {asset.scope}
+                    </td>
+                    <td className="py-2.5 text-right">
+                      <div className="inline-flex sm:opacity-0 sm:transition-opacity sm:group-hover:opacity-100 sm:focus-within:opacity-100">
+                        <CopyButton
+                          text={asset.url}
+                          ariaLabel={`Copy ${asset.kind} URL`}
+                          title="Copy URL"
+                        />
+                      </div>
                     </td>
                   </tr>
                 );

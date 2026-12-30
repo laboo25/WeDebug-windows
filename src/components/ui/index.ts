@@ -1,6 +1,7 @@
 export { AppLogo } from './AppLogo';
 export { Button } from './Button';
 export { CodeViewer } from './CodeViewer';
+export { CopyButton, type CopyButtonProps } from './CopyButton';
 export { EmptyState } from './EmptyState';
 export { FilterTabs } from './FilterTabs';
 export { Icon, type IconName } from './Icon';

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, CodeViewer, FilterTabs, Icon, KeyValueList, PanelHeader, SearchField } from '../components/ui';
+import { Button, CodeViewer, CopyButton, FilterTabs, Icon, KeyValueList, PanelHeader, SearchField } from '../components/ui';
 import { buildSelectorPath, formatOpeningTag } from '../core/domSelector';
 import type { ModuleContextProps, SimulatorModule } from '../core/types';
 
@@ -14,7 +14,6 @@ function ElementsView({
   const [query, setQuery] = useState('');
   const [maxDepth, setMaxDepth] = useState<number>(8);
   const [localSelectedIndex, setLocalSelectedIndex] = useState<number | null>(null);
-  const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const rowRefs = useRef<Map<number, HTMLButtonElement>>(new Map());
 
   const selectedIndex =
@@ -90,16 +89,6 @@ function ElementsView({
   const selectorPath = activeNode ? buildSelectorPath(report.elementsTree, activeNode.index) : '';
   const tagSnippet = activeNode ? formatOpeningTag(activeNode.node) : '';
 
-  const copyText = async (text: string, key: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopiedKey(key);
-      window.setTimeout(() => setCopiedKey(null), 1500);
-    } catch {
-      // Clipboard blocked in restricted context
-    }
-  };
-
   return (
     <div className="space-y-5">
       <PanelHeader
@@ -112,7 +101,7 @@ function ElementsView({
                 size="sm"
                 variant={isPickMode ? 'primary' : 'secondary'}
                 onClick={onTogglePickMode}
-                title="Click-to-select element in Split/Float preview (Alt+I)"
+                title="Click-to-select element in Split/Popup preview (Alt+I)"
               >
                 <Icon name="cursor-select" size="xs" />
                 <span>{isPickMode ? 'Picking…' : 'Pick Element'}</span>
@@ -235,7 +224,7 @@ function ElementsView({
                 <div className="space-y-3 text-[12px]">
                   <div className="space-y-1">
                     <span className="text-[11px] font-medium text-[var(--wd-text-muted)]">Selector Path</span>
-                    <p className="wd-mono break-all rounded-[var(--wd-radius-sm)] bg-[var(--wd-bg-surface-alt)] px-2.5 py-1.5 text-[11.5px] text-[var(--wd-text-primary)]">
+                    <p className="wd-mono wd-selectable break-all rounded-[var(--wd-radius-sm)] bg-[var(--wd-bg-surface-alt)] px-2.5 py-1.5 text-[11.5px] text-[var(--wd-text-primary)]">
                       {selectorPath}
                     </p>
                   </div>
@@ -243,25 +232,25 @@ function ElementsView({
                   <div className="grid grid-cols-2 gap-2 text-[11.5px]">
                     <div className="rounded-[var(--wd-radius-sm)] border border-[var(--wd-border-subtle)] px-2.5 py-1.5">
                       <span className="block text-[10.5px] text-[var(--wd-text-muted)]">Tag</span>
-                      <span className="wd-mono font-semibold text-[var(--wd-text-primary)]">&lt;{activeNode.node.tag}&gt;</span>
+                      <span className="wd-mono wd-selectable font-semibold text-[var(--wd-text-primary)]">&lt;{activeNode.node.tag}&gt;</span>
                     </div>
                     <div className="rounded-[var(--wd-radius-sm)] border border-[var(--wd-border-subtle)] px-2.5 py-1.5">
                       <span className="block text-[10.5px] text-[var(--wd-text-muted)]">Depth</span>
-                      <span className="wd-mono font-semibold text-[var(--wd-text-primary)]">{activeNode.node.depth}</span>
+                      <span className="wd-mono wd-selectable font-semibold text-[var(--wd-text-primary)]">{activeNode.node.depth}</span>
                     </div>
                   </div>
 
                   {activeNode.node.id && (
                     <div className="space-y-0.5">
                       <span className="text-[11px] text-[var(--wd-text-muted)]">ID</span>
-                      <p className="wd-mono text-[11.5px] text-[var(--wd-status-info)]">#{activeNode.node.id}</p>
+                      <p className="wd-mono wd-selectable text-[11.5px] text-[var(--wd-status-info)]">#{activeNode.node.id}</p>
                     </div>
                   )}
 
                   {activeNode.node.className && (
                     <div className="space-y-0.5">
                       <span className="text-[11px] text-[var(--wd-text-muted)]">Classes</span>
-                      <p className="wd-mono break-all text-[11.5px] text-[var(--wd-text-primary)]">
+                      <p className="wd-mono wd-selectable break-all text-[11.5px] text-[var(--wd-text-primary)]">
                         {activeNode.node.className.split('.').filter(Boolean).join(' ')}
                       </p>
                     </div>
@@ -270,7 +259,7 @@ function ElementsView({
                   {activeNode.node.attributes && (
                     <div className="space-y-0.5">
                       <span className="text-[11px] text-[var(--wd-text-muted)]">Attributes</span>
-                      <p className="wd-mono break-all text-[11.5px] text-[var(--wd-text-secondary)]">
+                      <p className="wd-mono wd-selectable break-all text-[11.5px] text-[var(--wd-text-secondary)]">
                         {activeNode.node.attributes}
                       </p>
                     </div>
@@ -279,21 +268,15 @@ function ElementsView({
                   {activeNode.node.textPreview && (
                     <div className="space-y-0.5">
                       <span className="text-[11px] text-[var(--wd-text-muted)]">Text Preview</span>
-                      <p className="break-words text-[11.5px] text-[var(--wd-text-secondary)]">
+                      <p className="wd-selectable break-words text-[11.5px] text-[var(--wd-text-secondary)]">
                         {activeNode.node.textPreview}
                       </p>
                     </div>
                   )}
 
                   <div className="flex flex-wrap gap-2 border-t border-[var(--wd-border-subtle)] pt-3">
-                    <Button size="sm" variant="secondary" onClick={() => void copyText(selectorPath, 'selector')}>
-                      <Icon name={copiedKey === 'selector' ? 'check' : 'copy'} size="xs" />
-                      <span>{copiedKey === 'selector' ? 'Copied' : 'Copy selector'}</span>
-                    </Button>
-                    <Button size="sm" variant="secondary" onClick={() => void copyText(tagSnippet, 'tag')}>
-                      <Icon name={copiedKey === 'tag' ? 'check' : 'copy'} size="xs" />
-                      <span>{copiedKey === 'tag' ? 'Copied' : 'Copy HTML'}</span>
-                    </Button>
+                    <CopyButton text={selectorPath} label="Copy selector" variant="secondary" size="sm" />
+                    <CopyButton text={tagSnippet} label="Copy HTML" variant="secondary" size="sm" />
                   </div>
                 </div>
               )}
@@ -302,9 +285,9 @@ function ElementsView({
         )
       )}
 
-      {tab === 'meta' && <KeyValueList rows={filteredMeta} emptyMessage="No matching meta tags discovered." />}
-      {tab === 'headings' && <KeyValueList rows={headingRows} emptyMessage="No matching H1-H6 headings discovered." monoValues={false} />}
-      {tab === 'tags' && <KeyValueList rows={tagRows} emptyMessage="No matching HTML tags counted." />}
+      {tab === 'meta' && <KeyValueList rows={filteredMeta} emptyMessage="No matching meta tags discovered." showCopyAll />}
+      {tab === 'headings' && <KeyValueList rows={headingRows} emptyMessage="No matching H1-H6 headings discovered." monoValues={false} showCopyAll />}
+      {tab === 'tags' && <KeyValueList rows={tagRows} emptyMessage="No matching HTML tags counted." showCopyAll />}
       {tab === 'source' && <CodeViewer code={report.htmlSnippet || '(empty response)'} filename="HTML Response Preview" />}
     </div>
   );

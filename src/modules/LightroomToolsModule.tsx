@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { ModuleContextProps, SimulatorModule } from '../core/types';
-import { FilterTabs, KeyValueList, PanelHeader, SeverityLabel } from '../components/ui';
+import { CopyButton, FilterTabs, KeyValueList, PanelHeader, SeverityLabel } from '../components/ui';
 
 type LightroomTab = 'audit' | 'media' | 'design';
 
@@ -37,18 +37,25 @@ function LightroomToolsView({ report }: ModuleContextProps) {
       />
 
       {tab === 'audit' && (
-        <div className="divide-y divide-[var(--wd-border-subtle)]">
+        <div className="divide-y divide-[var(--wd-border-subtle)] border-y border-[var(--wd-border-subtle)]">
           {lt.checks.map((check, i) => (
             <div
               key={`${check.group}-${i}`}
-              className="grid grid-cols-1 gap-2 py-3 sm:grid-cols-[88px_1fr_auto] sm:items-start sm:gap-4"
+              className="group grid grid-cols-1 gap-2 px-2 py-3 transition-colors duration-100 hover:bg-[var(--wd-bg-surface-alt)]/70 sm:grid-cols-[88px_1fr_auto_auto] sm:items-start sm:gap-4"
             >
               <SeverityLabel severity={check.severity} />
               <div className="min-w-0 space-y-0.5">
-                <div className="text-sm font-medium text-[var(--wd-text-primary)]">{check.label}</div>
-                <div className="wd-mono break-words text-xs text-[var(--wd-text-secondary)]">{check.detail}</div>
+                <div className="wd-selectable text-[13px] font-medium text-[var(--wd-text-primary)]">{check.label}</div>
+                <div className="wd-mono wd-selectable break-words text-[12px] text-[var(--wd-text-secondary)]">{check.detail}</div>
               </div>
               <div className="shrink-0 text-xs text-[var(--wd-text-muted)] sm:text-right">{check.group}</div>
+              <div className="flex shrink-0 items-center justify-end sm:opacity-0 sm:transition-opacity sm:group-hover:opacity-100 sm:focus-within:opacity-100">
+                <CopyButton
+                  text={`${check.label}: ${check.detail}`}
+                  ariaLabel={`Copy ${check.label}`}
+                  title="Copy finding"
+                />
+              </div>
             </div>
           ))}
         </div>
@@ -57,6 +64,7 @@ function LightroomToolsView({ report }: ModuleContextProps) {
       {tab === 'media' && (
         <KeyValueList
           rows={imageRows}
+          showCopyAll
           emptyMessage="No <img> elements were found in the initial HTML document."
         />
       )}
@@ -75,22 +83,34 @@ function LightroomToolsView({ report }: ModuleContextProps) {
               },
             ]}
             monoValues={false}
+            showCopyAll
           />
 
           {lt.extractedColors.length > 0 && (
             <section className="space-y-3 border-t border-[var(--wd-border-subtle)] pt-5">
-              <h3 className="text-sm font-semibold text-[var(--wd-text-primary)]">
-                Extracted Hex Palette ({lt.extractedColors.length})
-              </h3>
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold text-[var(--wd-text-primary)]">
+                  Extracted Color Palette ({lt.extractedColors.length})
+                </h3>
+                <CopyButton
+                  text={lt.extractedColors.join(', ')}
+                  label="Copy palette"
+                  variant="secondary"
+                  size="sm"
+                />
+              </div>
               <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 md:grid-cols-6">
                 {lt.extractedColors.map((hex) => (
                   <div
                     key={hex}
-                    className="overflow-hidden rounded-[var(--wd-radius-md)] border border-[var(--wd-border-subtle)] bg-[var(--wd-bg-surface-alt)]"
+                    className="group overflow-hidden rounded-[var(--wd-radius-md)] border border-[var(--wd-border-subtle)] bg-[var(--wd-bg-surface-alt)]"
                   >
                     <div className="h-10 w-full border-b border-[var(--wd-border-subtle)]" style={{ backgroundColor: hex }} />
-                    <div className="wd-mono px-2 py-1.5 text-center text-[11px] text-[var(--wd-text-primary)]">
-                      {hex}
+                    <div className="flex items-center justify-between gap-1 px-1.5 py-1">
+                      <span className="wd-code wd-selectable text-[11px] text-[var(--wd-text-primary)]">
+                        {hex}
+                      </span>
+                      <CopyButton text={hex} ariaLabel={`Copy ${hex}`} title={`Copy ${hex}`} />
                     </div>
                   </div>
                 ))}

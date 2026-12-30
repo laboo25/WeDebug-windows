@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Button, CodeViewer, FilterTabs, Icon, KeyValueList, PanelHeader, SearchField } from '../components/ui';
+import { Button, CodeViewer, CopyButton, FilterTabs, Icon, KeyValueList, PanelHeader, SearchField } from '../components/ui';
 import { downloadJson, formatBytes, formatMs } from '../core/format';
 import type { ApiProbeResponse, ModuleContextProps, NetworkRequestEntry, SimulatorModule } from '../core/types';
 import { APP_INFO } from '../core/version';
@@ -12,7 +12,6 @@ function NetworkView({ report }: ModuleContextProps) {
   const [kindFilter, setKindFilter] = useState('all');
   const [scopeFilter, setScopeFilter] = useState<'all' | 'internal' | 'external'>('all');
   const [selectedReq, setSelectedReq] = useState<NetworkRequestEntry | null>(null);
-  const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [probeMethod, setProbeMethod] = useState<ProbeMethod>('GET');
   const [probing, setProbing] = useState(false);
   const [probeError, setProbeError] = useState<string | null>(null);
@@ -46,16 +45,6 @@ function NetworkView({ report }: ModuleContextProps) {
 
   const countByKind = (kind: NetworkRequestEntry['kind']) =>
     report.networkRequests.filter((r) => r.kind === kind).length;
-
-  const copyText = async (text: string, key: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopiedKey(key);
-      window.setTimeout(() => setCopiedKey(null), 1500);
-    } catch {
-      // Clipboard blocked in restricted context
-    }
-  };
 
   const handleSelectRequest = (req: NetworkRequestEntry) => {
     setSelectedReq(req);
@@ -197,19 +186,19 @@ function NetworkView({ report }: ModuleContextProps) {
                               : 'hover:bg-[var(--wd-bg-surface-alt)]'
                           }`}
                         >
-                          <td className="wd-mono whitespace-nowrap px-3 py-2 font-medium text-[var(--wd-text-primary)]">
+                          <td className="wd-mono wd-selectable whitespace-nowrap px-3 py-2 font-medium text-[var(--wd-text-primary)]">
                             {req.status}
                           </td>
-                          <td className="whitespace-nowrap px-3 py-2 text-[var(--wd-text-secondary)]">
+                          <td className="wd-selectable whitespace-nowrap px-3 py-2 text-[var(--wd-text-secondary)]">
                             {req.kind}
                           </td>
-                          <td className="wd-mono max-w-[320px] truncate px-3 py-2 text-[var(--wd-text-primary)]" title={req.url}>
+                          <td className="wd-mono wd-selectable max-w-[320px] truncate px-3 py-2 text-[var(--wd-text-primary)]" title={req.url}>
                             {req.url}
                           </td>
-                          <td className="wd-mono whitespace-nowrap px-3 py-2 text-[var(--wd-text-muted)]">
+                          <td className="wd-mono wd-selectable whitespace-nowrap px-3 py-2 text-[var(--wd-text-muted)]">
                             {req.type}
                           </td>
-                          <td className="wd-mono whitespace-nowrap px-3 py-2 text-right text-[var(--wd-text-secondary)]">
+                          <td className="wd-mono wd-selectable whitespace-nowrap px-3 py-2 text-right text-[var(--wd-text-secondary)]">
                             {req.sizeBytes !== null ? formatBytes(req.sizeBytes) : req.note}
                           </td>
                         </tr>
@@ -239,24 +228,19 @@ function NetworkView({ report }: ModuleContextProps) {
                   <div className="space-y-3 text-[12px]">
                     <div className="space-y-1">
                       <span className="text-[11px] text-[var(--wd-text-muted)]">{selectedReq.method} · {selectedReq.status} · {selectedReq.scope}</span>
-                      <p className="wd-mono break-all rounded-[var(--wd-radius-sm)] bg-[var(--wd-bg-surface-alt)] px-2.5 py-1.5 text-[11.5px] text-[var(--wd-text-primary)]">
+                      <p className="wd-mono wd-selectable break-all rounded-[var(--wd-radius-sm)] bg-[var(--wd-bg-surface-alt)] px-2.5 py-1.5 text-[11.5px] text-[var(--wd-text-primary)]">
                         {selectedReq.url}
                       </p>
                     </div>
 
                     <div className="flex flex-wrap gap-2">
-                      <Button size="sm" variant="secondary" onClick={() => void copyText(selectedReq.url, 'url')}>
-                        <Icon name={copiedKey === 'url' ? 'check' : 'copy'} size="xs" />
-                        <span>{copiedKey === 'url' ? 'Copied' : 'Copy URL'}</span>
-                      </Button>
-                      <Button
-                        size="sm"
+                      <CopyButton text={selectedReq.url} label="Copy URL" variant="secondary" size="sm" />
+                      <CopyButton
+                        text={`curl -i -X ${probeMethod} "${selectedReq.url}"`}
+                        label="Copy cURL"
                         variant="secondary"
-                        onClick={() => void copyText(`curl -i -X ${probeMethod} "${selectedReq.url}"`, 'curl')}
-                      >
-                        <Icon name={copiedKey === 'curl' ? 'check' : 'copy'} size="xs" />
-                        <span>{copiedKey === 'curl' ? 'Copied' : 'Copy cURL'}</span>
-                      </Button>
+                        size="sm"
+                      />
                     </div>
 
                     <div className="space-y-2 border-t border-[var(--wd-border-subtle)] pt-3">
@@ -309,8 +293,8 @@ function NetworkView({ report }: ModuleContextProps) {
         </div>
       )}
 
-      {tab === 'headers' && <KeyValueList rows={filteredHeaders} emptyMessage="No matching response headers." />}
-      {tab === 'redirects' && <KeyValueList rows={redirectRows} emptyMessage="No redirects followed for this URL." />}
+      {tab === 'headers' && <KeyValueList rows={filteredHeaders} emptyMessage="No matching response headers." showCopyAll />}
+      {tab === 'redirects' && <KeyValueList rows={redirectRows} emptyMessage="No redirects followed for this URL." showCopyAll />}
     </div>
   );
 }

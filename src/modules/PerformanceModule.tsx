@@ -37,7 +37,7 @@ function PerformanceView({ report }: ModuleContextProps) {
       <div className="space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--wd-text-secondary)]">
           <span>Timing Waterfall</span>
-          <span className="wd-mono">
+          <span className="wd-mono wd-selectable">
             TTFB {formatMs(report.ttfbMs)} · Body {formatMs(downloadMs)} · Total {formatMs(report.totalMs)}
           </span>
         </div>
@@ -59,7 +59,7 @@ function PerformanceView({ report }: ModuleContextProps) {
         </div>
       </div>
 
-      <KeyValueList rows={rows} />
+      <KeyValueList rows={rows} showCopyAll />
     </div>
   );
 }

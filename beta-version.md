@@ -1,13 +1,13 @@
 # WeDebug — Beta Version Roadmap (`beta-version.md`)
 
-**Current Version:** `0.13.0-beta`  
-**Previous Version:** `0.12.0-beta`  
+**Current Version:** `0.16.0-beta`  
+**Previous Version:** `0.15.0-beta`  
 **Version Structure:** `major update.add new feature.fix bugs`  
 **GitHub Tag Policy:** Always unique (`v<version>`, automatically appending `-b<run_number>` if that tag already exists remotely)  
 **Main Project:** `wedebug-native/` (Rust + Slint, MIT License)  
 **Release Files (GitHub Release — no workflow artifact upload):**  
-- Setup Installer: `WeDebug-v0.13.0-setup-x64.exe`  
-- Portable Executable: `WeDebug-v0.13.0-portable-x64.exe`  
+- Setup Installer: `WeDebug-v0.16.0-setup-x64.exe`  
+- Portable Executable: `WeDebug-v0.16.0-portable-x64.exe`  
 
 ## Beta Phases Status
 
@@ -33,12 +33,33 @@
 | Phase 18 | Status Bar Docking & Native Win32 Input Fix | Complete | Docked `24px` status bar flush at bottom of outer `VerticalLayout`, clipped viewport, fixed frozen input/tabs after `WM_NCLBUTTONDOWN` drag/resize via deferred call + `GetCursorPos` + `GetAsyncKeyState` + Slint `PointerReleased`/`PointerExited` reset, upgraded `Minimize`/`Maximize`/`Close` to direct Win32 calls, and cleared resize-grip overlap (`0.11.3-beta`). |
 | Phase 19 | Flat macOS-Inspired Redesign & Remix Icons | Complete | Rebuilt both native Rust+Slint and simulator UI with flat `1px`-hairline dark/light tokens (`#0066d6` primary, `#0a84ff` accent), collapsible `220px` grouped sidebar, outline Remix Icons, `40px` title row with Windows `46×40` caption controls, `44px` toolbar with inline `Inspect` + `Port | Attach CDP` + `Pick | Split | Float`, centered `72×72` logo Welcome screen, and persisted theme/sidebar preferences (`0.12.0-beta`). |
 | Phase 20 | Floating Bottom Dock & Layout Settings | Complete | Added draggable, minimizable Floating Bottom Dock mode (default) with `ri-draggable` grip, `8px` viewport clamping, double-click reset, grouped `1×24` dividers, `#111113` hover tooltips, shared `NAV_GROUPS` registry, toolbar Settings gear popover (`Bottom Dock` / `Sidebar` / `Dark` / `Light` / `Reset dock position`), and persisted `UiPrefs` (`0.13.0-beta`). |
+| Phase 21 | Preview-First & Relative Popup Modal | Complete | Opening any website displays its full-viewport Preview immediately; clicking `Inspect`, picking an element, or selecting any Dock/Sidebar tool opens a polished, draggable, resizable **Relative Popup Modal** anchored above the dock (with `Escape`/`×` close back to unobstructed preview) and one-click **Split View** switching (`0.14.0-beta`). |
+| Phase 22 | Clean DevTools, Copy/Select, Compact Dock & Smooth Resize | Complete | Redesigned Console (`All | Errors | Warnings | Info | Logs`, `3px` stripes, collapsible Live CDP), cleaned raw jargon across all tools, added reusable `CopyButton` + text selection + zero-crate Win32 UTF-16 clipboard copy, standardized Floating Dock to `40px` height / `30px` buttons / `15px` icons, and implemented thread-safe Win32 `WndProc` subclass (`WM_NCHITTEST`, `WM_GETMINMAXINFO`, `WM_SIZE`, `WM_EXITSIZEMOVE`) for smooth native resizing (`0.15.0-beta`). |
+| Phase 23 | Modern Typography, Universal Copy, Hard Reload & URL Arrow | Complete | Added & bound `Inter` (UI/Display), `JetBrains Mono` (data/logs/selectors), and `Consolas` (code/eval/ports), completed text selection & Copy across every remaining tool module (plus native Selected Element `Copy`), added hold (`480ms`) & right-click **Hard Reload** (bypass cache) menu on Refresh, replaced inline URL `Inspect` button with a compact primary **Arrow** button, and cleaned professional naming (`0.16.0-beta`). |
 
 ## Version-by-Version Change Log
 
 > Full detailed changelog lives in [`CHANGELOG.md`](./CHANGELOG.md). Every future version update must update both `beta-version.md` and `CHANGELOG.md`.
 
-### `0.13.0-beta` (Current — New Feature)
+### `0.16.0-beta` (Current — New Feature / UX & Typography Polish)
+- **Added:** Modern font hierarchy binding **`Inter`** (UI/Display with macOS optical features), **`JetBrains Mono`** (URLs, selectors, logs, metrics), and **`Consolas`** (code blocks, CDP ports, JS eval) across both simulator and `wedebug-native/`.
+- **Added:** Universal text selection and one-click **Copy** / **Copy All** across all remaining simulator modules (`Overview`, `Assets & Links`, `Performance`, `React Toolkit`, `Redux Toolkit`, `Lightroom Tools`, `Server & API`, `Remote`, `Theme & Roadmap`) plus a **Copy** button on the native **Selected Element** banner.
+- **Added:** **Hard Reload** (bypass cache) on the Refresh button via **press-and-hold (`480ms`)** or **right-click** macOS menu (`Reload` / `Hard Reload · No cache`) in both simulator (`server.ts` + `BrowserChrome.tsx`) and native Rust+Slint (`inspector.rs` + `main.slint` + `main.rs`).
+- **Changed:** Replaced the inline URL bar `Inspect` text button with a compact primary blue **Arrow** button (`28×24px`), refined professional naming across panels, and bumped all version strings and EXE filenames to `0.16.0`.
+
+### `0.15.0-beta` (New Feature / Bug Fix / UX Polish)
+- **Redesigned:** Clean, clutter-free **Console** (`All | Errors | Warnings | Info | Logs` tabs with counts, `3px` severity stripes, `Copy all`, collapsed **Live CDP** toggle) and removed raw protocol jargon/backticks across all tools.
+- **Added:** Reusable `CopyButton` + `.wd-selectable` text selection across simulator tools and zero-crate Win32 UTF-16 clipboard copy + `copy-text` / `copy-console` + row Copy buttons and `3px` stripes in `wedebug-native/`.
+- **Changed:** Standardized Floating Bottom Dock to compact **`40px`** height (`30×30px` buttons, `15px` icons, `1×18px` dividers, `12px` bottom offset, `64px` clearance).
+- **Fixed:** Smooth, bug-free window resizing via thread-safe Win32 `WndProc` subclass (`WM_GETMINMAXINFO` `720×520` min + taskbar-safe maximize, `WM_NCHITTEST` 8-direction `6px` border resize, `WM_SIZE` snap sync, `WM_EXITSIZEMOVE` pointer reset, installed after `window.show()`), synchronous drag/resize start, and `positionRef`-stabilized simulator `ResizeObserver`.
+- **Changed:** Bumped all version strings and EXE filenames to `0.15.0`.
+
+### `0.14.0-beta` (New Feature / UX Upgrade)
+- **Added:** **Preview-First Workspace** across both native Rust+Slint and the web simulator — loading any website URL immediately displays its full-viewport Preview with the Floating Bottom Dock (or Sidebar) ready underneath.
+- **Added:** Polished **Relative Tool Popup Modal** (`FloatingDevTools.tsx` & unified inspector container in `wedebug-native/ui/main.slint`) anchored above the dock with draggable header (double-click reset), corner resize handle (simulator), collapse/expand, `Escape` / `×` close, and instant **Split View** docking (`Pick | Split | Popup`).
+- **Changed:** Bumped all version strings and EXE filenames to `0.14.0`.
+
+### `0.13.0-beta` (New Feature)
 - **Added:** Draggable, minimizable **Floating Bottom Dock** mode (default) in both native Rust+Slint (`wedebug-native/ui/main.slint`, `ui/components/reusable.slint`) and the web simulator (`src/components/layout/FloatingDock.tsx`), with `6`-dot `ri-draggable` grip, double-click reset, `8px` clamping, arrow-key movement in simulator, grouped `1×24` hairline dividers, `#0a84ff` active icon tint, and `#111113` tooltips `50px` above the bottom.
 - **Added:** Toolbar **Settings** gear (`ri-settings-3-line`) popover to switch live between **Bottom Dock** and **Sidebar** layouts, toggle **Dark / Light** mode, and **Reset dock position**; consolidated shared `NAV_GROUPS` registry in `src/registry/navGroups.ts`.
 - **Changed:** Extended local preference persistence (`UiPrefs` in `wedebug-native/src/main.rs` and `localStorage` in `src/App.tsx`) to remember `nav_mode`, `dock_minimized`, and dock offsets, and bumped all version strings and EXE filenames to `0.13.0`.

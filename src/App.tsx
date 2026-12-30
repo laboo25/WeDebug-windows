@@ -10,7 +10,7 @@ import { SAMPLE_SNAPSHOT } from './core/sampleReport';
 import type { BrowserTabState, InspectLayoutMode, InspectionReport } from './core/types';
 import { APP_INFO } from './core/version';
 import { moduleRegistry } from './registry/moduleRegistry';
-import type { NavLayoutMode } from './registry/navGroups';
+import { findNavEntry, type NavLayoutMode } from './registry/navGroups';
 
 const MAX_RECENT_URLS = 6;
 
@@ -37,6 +37,7 @@ function createEmptyTab(id: number): BrowserTabState {
     isLoading: false,
     error: null,
     layoutMode: 'standard',
+    inspectorOpen: false,
     isPickMode: false,
     selectedElementIndex: null,
   };
@@ -220,7 +221,7 @@ export default function App() {
   }, []);
 
   const inspectUrlInTab = useCallback(
-    async (tabId: number, rawUrl: string, pushHistory = true) => {
+    async (tabId: number, rawUrl: string, pushHistory = true, hardReload = false) => {
       const trimmed = rawUrl.trim();
       if (!trimmed) {
         updateTab(tabId, (t) => ({ ...t, error: 'Enter a public http:// or https:// URL to inspect.' }));
@@ -249,7 +250,7 @@ export default function App() {
         const response = await fetch('/api/inspect', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ url: normalizedUrl }),
+          body: JSON.stringify({ url: normalizedUrl, hardReload }),
         });
 
         const payload = (await response.json()) as InspectionReport & { error?: string };
@@ -270,9 +271,13 @@ export default function App() {
             urlInput: finalUrl,
             title: payload.pageTitle?.trim() || extractHostLabel(finalUrl),
             selectedElementIndex: null,
+            inspectorOpen: t.layoutMode === 'split',
             activeModuleId: mod && mod.group === 'Project' ? 'overview' : t.activeModuleId,
           };
         });
+        if (hardReload) {
+          showToast('Hard reloaded (cache bypassed)');
+        }
       } catch (err) {
         updateTab(tabId, (t) => ({
           ...t,
@@ -281,11 +286,25 @@ export default function App() {
         }));
       }
     },
-    [recordRecentUrl, updateTab],
+    [recordRecentUrl, showToast, updateTab],
   );
 
   const handleSubmitAddressBar = (e: FormEvent) => {
     e.preventDefault();
+    const typed = activeTab.urlInput.trim();
+    const normalizedTyped = typed ? (/^https?:\/\//i.test(typed) ? typed : `https://${typed}`) : '';
+    const loadedUrl = activeTab.report?.finalUrl || '';
+
+    // If the user clicks Inspect on the already-loaded preview URL, open the relative tool popup!
+    if (activeTab.report && normalizedTyped && normalizedTyped.replace(/\/+$/, '') === loadedUrl.replace(/\/+$/, '')) {
+      updateTab(activeTab.id, (t) => ({
+        ...t,
+        inspectorOpen: true,
+        layoutMode: t.layoutMode === 'split' ? 'split' : 'floating',
+      }));
+      return;
+    }
+
     void inspectUrlInTab(activeTab.id, activeTab.urlInput, true);
   };
 
@@ -312,7 +331,12 @@ export default function App() {
 
   const handleReload = () => {
     if (!activeTab.urlInput.trim()) return;
-    void inspectUrlInTab(activeTab.id, activeTab.urlInput, false);
+    void inspectUrlInTab(activeTab.id, activeTab.urlInput, false, false);
+  };
+
+  const handleHardReload = () => {
+    if (!activeTab.urlInput.trim()) return;
+    void inspectUrlInTab(activeTab.id, activeTab.urlInput, false, true);
   };
 
   const handleNewTab = () => {
@@ -347,6 +371,8 @@ export default function App() {
       history: [...t.history.slice(0, t.historyIndex + 1), snap.requestedUrl],
       historyIndex: t.historyIndex + 1,
       selectedElementIndex: null,
+      layoutMode: 'standard',
+      inspectorOpen: false,
       activeModuleId: 'overview',
     }));
   }, [activeTab.id, updateTab]);
@@ -365,7 +391,24 @@ export default function App() {
 
   const selectModule = useCallback(
     (moduleId: string) => {
-      updateTab(activeTab.id, (t) => ({ ...t, activeModuleId: moduleId }));
+      updateTab(activeTab.id, (t) => {
+        // When a website preview is loaded, clicking any tool opens it in the relative popup modal (or switches it in split view)
+        if (t.report) {
+          if (t.layoutMode === 'split') {
+            return { ...t, activeModuleId: moduleId, inspectorOpen: true };
+          }
+          if (t.inspectorOpen && t.layoutMode === 'floating' && t.activeModuleId === moduleId) {
+            return { ...t, inspectorOpen: false, layoutMode: 'standard' };
+          }
+          return {
+            ...t,
+            activeModuleId: moduleId,
+            inspectorOpen: true,
+            layoutMode: 'floating',
+          };
+        }
+        return { ...t, activeModuleId: moduleId, inspectorOpen: false };
+      });
     },
     [activeTab.id, updateTab],
   );
@@ -377,11 +420,15 @@ export default function App() {
 
   const handleChangeLayoutMode = useCallback(
     (mode: InspectLayoutMode) => {
-      updateTab(activeTab.id, (t) => ({
-        ...t,
-        layoutMode: mode,
-        isPickMode: mode === 'standard' ? false : t.isPickMode,
-      }));
+      updateTab(activeTab.id, (t) => {
+        if (mode === 'floating') {
+          return { ...t, layoutMode: 'floating', inspectorOpen: true };
+        }
+        if (mode === 'split') {
+          return { ...t, layoutMode: 'split', inspectorOpen: true };
+        }
+        return { ...t, layoutMode: 'standard', inspectorOpen: false, isPickMode: false };
+      });
     },
     [activeTab.id, updateTab],
   );
@@ -393,10 +440,9 @@ export default function App() {
       return {
         ...t,
         isPickMode: nextPick,
-        layoutMode: nextPick && t.layoutMode === 'standard' ? 'split' : t.layoutMode,
       };
     });
-    showToast('Click any block in the preview to inspect it in Elements (Alt+I to toggle).');
+    showToast('Click any block in DOM Map to inspect it in the Elements popup (Alt+I).');
   }, [activeTab.id, showToast, updateTab]);
 
   const handleSelectElement = useCallback(
@@ -405,6 +451,9 @@ export default function App() {
         ...t,
         selectedElementIndex: index,
         activeModuleId: index !== null ? 'elements' : t.activeModuleId,
+        inspectorOpen: index !== null ? true : t.inspectorOpen,
+        layoutMode:
+          index !== null && t.layoutMode !== 'split' ? 'floating' : t.layoutMode,
       }));
     },
     [activeTab.id, updateTab],
@@ -493,7 +542,15 @@ export default function App() {
   };
 
   const showStartView = activeModule.requiresReport && !activeTab.report && !activeTab.isLoading;
-  const effectiveLayout: InspectLayoutMode = activeTab.report ? activeTab.layoutMode : 'standard';
+  const activeNavEntry = useMemo(() => findNavEntry(activeModule.id), [activeModule.id]);
+  const effectiveLayout: InspectLayoutMode = !activeTab.report
+    ? 'standard'
+    : activeTab.layoutMode === 'split'
+      ? 'split'
+      : activeTab.inspectorOpen
+        ? 'floating'
+        : 'standard';
+  const navHighlighted = !activeTab.report || activeTab.inspectorOpen || activeTab.layoutMode === 'split';
 
   const inspectorBody = (
     <div className="flex w-full flex-col gap-5">
@@ -607,9 +664,16 @@ export default function App() {
         <Sidebar
           open={sidebarOpen}
           activeModuleId={activeModule.id}
+          isHighlighted={navHighlighted}
           onSelectModule={selectModule}
           report={activeTab.report}
-          onBrandClick={() => selectModule('overview')}
+          onBrandClick={() => {
+            if (activeTab.report) {
+              handleChangeLayoutMode('standard');
+            } else {
+              selectModule('overview');
+            }
+          }}
         />
       )}
 
@@ -633,6 +697,7 @@ export default function App() {
           onBack={handleBack}
           onForward={handleForward}
           onReload={handleReload}
+          onHardReload={handleHardReload}
           onUrlInputChange={(val) => updateTab(activeTab.id, (t) => ({ ...t, urlInput: val }))}
           onClearUrl={handleClearUrl}
           onSubmitUrl={handleSubmitAddressBar}
@@ -649,7 +714,7 @@ export default function App() {
           onCloseWindow={handleCloseWindow}
         />
 
-        {effectiveLayout === 'standard' && (
+        {!activeTab.report && (
           <div ref={mainAreaRef} className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
             <main
               className={`min-h-0 min-w-0 flex-1 overflow-y-auto bg-[var(--bg)] px-6 pt-6 ${
@@ -662,6 +727,7 @@ export default function App() {
             {navMode === 'dock' && (
               <FloatingDock
                 activeModuleId={activeModule.id}
+                isHighlighted={navHighlighted}
                 onSelectModule={selectModule}
                 position={dockPos}
                 onPositionChange={setDockPos}
@@ -673,7 +739,53 @@ export default function App() {
           </div>
         )}
 
-        {effectiveLayout === 'split' && activeTab.report && (
+        {activeTab.report && effectiveLayout !== 'split' && (
+          <div ref={mainAreaRef} className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+            {/* Full-viewport Preview First */}
+            <InspectPreviewPane
+              report={activeTab.report}
+              selectedElementIndex={activeTab.selectedElementIndex}
+              isPickMode={activeTab.isPickMode}
+              onTogglePickMode={handleTogglePickMode}
+              onSelectElement={(idx) => handleSelectElement(idx)}
+              dockVisible={navMode === 'dock'}
+            />
+
+            {/* Quick hint CTA button when preview is unobstructed (Sidebar mode only, or always compact in top-right? Keep clean — Dock is right below!) */}
+            {effectiveLayout === 'floating' && (
+              <FloatingDevTools
+                title={activeModule.label}
+                subtitle={extractHostLabel(activeTab.report.finalUrl)}
+                icon={activeNavEntry.icon}
+                navMode={navMode}
+                containerRef={mainAreaRef}
+                isPickMode={activeTab.isPickMode}
+                onTogglePickMode={handleTogglePickMode}
+                onDockSplit={() => handleChangeLayoutMode('split')}
+                onClose={() => handleChangeLayoutMode('standard')}
+              >
+                <div className="min-h-0 flex-1 overflow-y-auto bg-[var(--bg)] p-4 sm:p-5">
+                  {inspectorBody}
+                </div>
+              </FloatingDevTools>
+            )}
+
+            {navMode === 'dock' && (
+              <FloatingDock
+                activeModuleId={activeModule.id}
+                isHighlighted={navHighlighted}
+                onSelectModule={selectModule}
+                position={dockPos}
+                onPositionChange={setDockPos}
+                minimized={dockMinimized}
+                onToggleMinimized={() => setDockMinimized((prev) => !prev)}
+                containerRef={mainAreaRef}
+              />
+            )}
+          </div>
+        )}
+
+        {activeTab.report && effectiveLayout === 'split' && (
           <div
             ref={splitContainerRef}
             className="flex min-h-0 flex-1 flex-col overflow-hidden lg:flex-row"
@@ -703,34 +815,36 @@ export default function App() {
             />
 
             <section className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[var(--bg)]">
+              <div className="flex h-[40px] shrink-0 items-center justify-between gap-2 border-b border-[var(--line)] bg-[var(--bar)] px-3">
+                <div className="flex min-w-0 items-center gap-2">
+                  <Icon name={activeNavEntry.icon} size="sm" className="text-[var(--accent)]" />
+                  <span className="truncate text-[13px] font-semibold text-[var(--text)]">
+                    {activeModule.label}
+                  </span>
+                </div>
+                <div className="flex shrink-0 items-center gap-1">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => handleChangeLayoutMode('floating')}
+                  >
+                    Popup
+                  </Button>
+                  <button
+                    type="button"
+                    onClick={() => handleChangeLayoutMode('standard')}
+                    aria-label="Close split view"
+                    title="Close split view"
+                    className="wd-focus inline-flex h-[26px] w-[26px] items-center justify-center rounded-[6px] text-[var(--muted)] transition-colors hover:bg-[var(--danger)] hover:text-white"
+                  >
+                    <Icon name="close" size="sm" />
+                  </button>
+                </div>
+              </div>
               <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-5">
                 {inspectorBody}
               </div>
             </section>
-          </div>
-        )}
-
-        {effectiveLayout === 'floating' && activeTab.report && (
-          <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
-            <InspectPreviewPane
-              report={activeTab.report}
-              selectedElementIndex={activeTab.selectedElementIndex}
-              isPickMode={activeTab.isPickMode}
-              onTogglePickMode={handleTogglePickMode}
-              onSelectElement={(idx) => handleSelectElement(idx)}
-            />
-
-            <FloatingDevTools
-              title={`WeDebug · ${activeModule.label}`}
-              isPickMode={activeTab.isPickMode}
-              onTogglePickMode={handleTogglePickMode}
-              onDockSplit={() => handleChangeLayoutMode('split')}
-              onCloseFloating={() => handleChangeLayoutMode('standard')}
-            >
-              <div className="min-h-0 flex-1 overflow-y-auto bg-[var(--bg)] p-4">
-                {inspectorBody}
-              </div>
-            </FloatingDevTools>
           </div>
         )}
 

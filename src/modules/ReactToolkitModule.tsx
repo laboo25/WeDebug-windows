@@ -27,7 +27,7 @@ function ReactToolkitView({ report }: ModuleContextProps) {
         subtitle="Framework detection covering React, Next.js, Remix, Vue, Nuxt, Svelte, Angular, Astro, and Vite."
       />
 
-      <KeyValueList rows={overviewRows} monoValues={false} />
+      <KeyValueList rows={overviewRows} monoValues={false} showCopyAll />
 
       <section className="space-y-2 border-t border-[var(--wd-border-subtle)] pt-5">
         <h3 className="text-sm font-semibold text-[var(--wd-text-primary)]">
@@ -36,6 +36,7 @@ function ReactToolkitView({ report }: ModuleContextProps) {
         <KeyValueList
           rows={frameworkRows}
           monoValues={false}
+          showCopyAll
           emptyMessage="No client framework signatures detected. Target appears to be static HTML or server-rendered markup."
         />
       </section>

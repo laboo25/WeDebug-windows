@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, CodeViewer, FilterTabs, Icon, KeyValueList, PanelHeader } from '../components/ui';
+import { Button, CodeViewer, CopyButton, FilterTabs, KeyValueList, PanelHeader } from '../components/ui';
 import type { ModuleContextProps, SimulatorModule } from '../core/types';
 
 type RemoteTargetPlatform = 'android-chrome' | 'android-webview' | 'ios-safari' | 'desktop';
@@ -10,7 +10,6 @@ function RemoteDebugView({ isDark: _isDark }: ModuleContextProps) {
   const [platform, setPlatform] = useState<RemoteTargetPlatform>('android-webview');
   const [port, setPort] = useState<string>('9222');
   const [appPid, setAppPid] = useState<string>('<PID>');
-  const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const safePort = (() => {
     const parsed = Number.parseInt(port, 10);
@@ -18,16 +17,6 @@ function RemoteDebugView({ isDark: _isDark }: ModuleContextProps) {
   })();
 
   const safePid = appPid.trim() || '<PID>';
-
-  const copyCommand = async (cmd: string, id: string) => {
-    try {
-      await navigator.clipboard.writeText(cmd);
-      setCopiedId(id);
-      window.setTimeout(() => setCopiedId(null), 1500);
-    } catch {
-      // Clipboard blocked in restricted context
-    }
-  };
 
   const platformConfig: Record<
     RemoteTargetPlatform,
@@ -55,7 +44,7 @@ function RemoteDebugView({ isDark: _isDark }: ModuleContextProps) {
         {
           step: '3',
           title: 'Scan & Attach in WeDebug Windows App',
-          detail: `Open the Remote tab in wedebug-native/, set port ${safePort}, click Scan Targets, and click Attach next to your mobile app WebView.`,
+          detail: `Open the Remote tab in the WeDebug Windows app, set port ${safePort}, click Scan Targets, and click Attach next to your mobile app WebView.`,
         },
       ],
       commands: [
@@ -106,7 +95,7 @@ function RemoteDebugView({ isDark: _isDark }: ModuleContextProps) {
         {
           step: '3',
           title: 'Scan & Attach in WeDebug',
-          detail: `Open Remote in wedebug-native/, verify port ${safePort}, click Scan Targets, and attach to your iOS tab.`,
+          detail: `Open Remote in the WeDebug Windows app, verify port ${safePort}, click Scan Targets, and attach to your iOS tab.`,
         },
       ],
       commands: [
@@ -126,7 +115,7 @@ function RemoteDebugView({ isDark: _isDark }: ModuleContextProps) {
         {
           step: '2',
           title: 'Scan Local Tabs',
-          detail: `In wedebug-native/, enter port ${safePort} and click Scan Targets to list every open browser tab.`,
+          detail: `In the WeDebug Windows app, enter port ${safePort} and click Scan Targets to list every open browser tab.`,
         },
         {
           step: '3',
@@ -161,7 +150,7 @@ function RemoteDebugView({ isDark: _isDark }: ModuleContextProps) {
 
       <div className="rounded-[var(--wd-radius-md)] border border-[var(--wd-border-subtle)] bg-[var(--wd-bg-surface)] px-4 py-3 text-[12px] text-[var(--wd-text-secondary)]">
         <span className="font-semibold text-[var(--wd-text-primary)]">Windows Native App Required for USB/ADB: </span>
-        Browser previews cannot access USB-connected phones directly. Use the <span className="wd-mono text-[var(--wd-text-primary)]">Remote</span> tab inside <span className="wd-mono text-[var(--wd-text-primary)]">wedebug-native/</span> on Windows to run live <span className="wd-mono">Check ADB</span>, <span className="wd-mono">Scan Targets</span>, and one-click <span className="wd-mono">Attach</span>.
+        Browser previews cannot access USB-connected phones directly. Open the Remote tab in the WeDebug Windows app to run Check ADB, Scan Targets, and one-click Attach.
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -228,7 +217,7 @@ function RemoteDebugView({ isDark: _isDark }: ModuleContextProps) {
                 </span>
                 <span className="text-[12.5px] font-semibold text-[var(--wd-text-primary)]">{item.title}</span>
               </div>
-              <p className="text-[12px] leading-relaxed text-[var(--wd-text-secondary)]">{item.detail}</p>
+              <p className="wd-selectable text-[12px] leading-relaxed text-[var(--wd-text-secondary)]">{item.detail}</p>
             </div>
           ))}
         </div>
@@ -238,10 +227,7 @@ function RemoteDebugView({ isDark: _isDark }: ModuleContextProps) {
             <div key={entry.label} className="space-y-1">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11.5px] font-medium text-[var(--wd-text-muted)]">{entry.label}</span>
-                <Button size="sm" variant="ghost" onClick={() => void copyCommand(entry.cmd, entry.label)}>
-                  <Icon name={copiedId === entry.label ? 'check' : 'copy'} size="xs" />
-                  <span>{copiedId === entry.label ? 'Copied' : 'Copy'}</span>
-                </Button>
+                <CopyButton text={entry.cmd} label="Copy command" ariaLabel={`Copy ${entry.label}`} size="xs" />
               </div>
               <CodeViewer code={entry.cmd} filename={entry.label} maxHeightClass="max-h-[120px]" />
             </div>
@@ -251,9 +237,9 @@ function RemoteDebugView({ isDark: _isDark }: ModuleContextProps) {
 
       <section className="space-y-2 border-t border-[var(--wd-border-subtle)] pt-5">
         <h3 className="text-[13px] font-semibold text-[var(--wd-text-primary)]">
-          What You Can Debug on Attached Mobile Apps
+          Available Live Diagnostics on Attached Devices
         </h3>
-        <KeyValueList rows={capabilityRows} monoValues={false} />
+        <KeyValueList rows={capabilityRows} monoValues={false} showCopyAll />
       </section>
     </div>
   );

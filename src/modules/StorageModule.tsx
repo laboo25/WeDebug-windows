@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
-import { Button, FilterTabs, Icon, KeyValueList, PanelHeader, SearchField } from '../components/ui';
+import { Button, CopyButton, FilterTabs, Icon, KeyValueList, PanelHeader, SearchField } from '../components/ui';
 import type { ModuleContextProps, SimulatorModule } from '../core/types';
 
 interface LocalEntry {
@@ -27,7 +27,6 @@ function StorageView({ report }: ModuleContextProps) {
   const [tab, setTab] = useState<'overview' | 'keys' | 'pwa' | 'app'>('overview');
   const [query, setQuery] = useState('');
   const [appStorage, setAppStorage] = useState<LocalEntry[]>(() => readOwnLocalStorage());
-  const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   const refreshAppStorage = useCallback(() => {
     setAppStorage(readOwnLocalStorage());
@@ -53,7 +52,7 @@ function StorageView({ report }: ModuleContextProps) {
   const overviewRows = [
     {
       key: 'Inspection Mode',
-      value: 'Static HTML / Inline Script Scan (native Windows app adds live CDP localStorage, sessionStorage, IndexedDB, Cache Storage & Quota)',
+      value: 'Static HTML and script scan. Attach CDP in the toolbar for live localStorage, sessionStorage, IndexedDB, Cache Storage, and quota.',
       note: 'Mode',
     },
     {
@@ -106,20 +105,10 @@ function StorageView({ report }: ModuleContextProps) {
     },
     {
       key: 'Live Quota & Cache Names',
-      value: 'Use Attach CDP in wedebug-native/ to read Storage.getUsageAndQuota, indexedDB.databases(), and caches.keys().',
-      note: 'Windows CDP',
+      value: 'Connect via Attach CDP in the Windows app to read live storage quota, IndexedDB databases, and cache buckets.',
+      note: 'Live CDP',
     },
   ];
-
-  const handleCopy = async (text: string, id: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopiedKey(id);
-      window.setTimeout(() => setCopiedKey(null), 1500);
-    } catch {
-      // Clipboard blocked
-    }
-  };
 
   const handleDeleteAppKey = (key: string) => {
     try {
@@ -165,38 +154,35 @@ function StorageView({ report }: ModuleContextProps) {
         ]}
       />
 
-      {tab === 'overview' && <KeyValueList rows={overviewRows} monoValues={false} />}
+      {tab === 'overview' && <KeyValueList rows={overviewRows} monoValues={false} showCopyAll />}
 
       {tab === 'keys' && (
         filteredRefKeys.length === 0 ? (
           <p className="py-8 text-center text-[13px] text-[var(--wd-text-muted)]">
-            No literal storage keys matched in inline scripts. Use Attach CDP in `wedebug-native/` for live origin keys.
+            No literal storage keys matched in inline scripts. Attach CDP in the Windows app to inspect live origin keys.
           </p>
         ) : (
           <div className="divide-y divide-[var(--wd-border-subtle)] rounded-[var(--wd-radius-md)] border border-[var(--wd-border-subtle)] bg-[var(--wd-bg-surface)]">
             {filteredRefKeys.map((keyName) => (
-              <div key={keyName} className="flex items-center justify-between gap-3 px-3.5 py-2.5">
-                <span className="wd-mono min-w-0 truncate text-[12px] text-[var(--wd-text-primary)]">{keyName}</span>
-                <Button size="sm" variant="ghost" onClick={() => void handleCopy(keyName, keyName)}>
-                  <Icon name={copiedKey === keyName ? 'check' : 'copy'} size="xs" />
-                  <span>{copiedKey === keyName ? 'Copied' : 'Copy'}</span>
-                </Button>
+              <div key={keyName} className="group flex items-center justify-between gap-3 px-3.5 py-2.5 hover:bg-[var(--wd-bg-surface-alt)]/60">
+                <span className="wd-mono wd-selectable min-w-0 truncate text-[12px] text-[var(--wd-text-primary)]">{keyName}</span>
+                <CopyButton text={keyName} label="Copy" />
               </div>
             ))}
           </div>
         )
       )}
 
-      {tab === 'pwa' && <KeyValueList rows={pwaRows} monoValues={false} />}
+      {tab === 'pwa' && <KeyValueList rows={pwaRows} monoValues={false} showCopyAll />}
 
       {tab === 'app' && (
         <div className="space-y-3">
           <p className="text-[12px] text-[var(--wd-text-secondary)]">
-            Showing WeDebug simulator&apos;s own browser <span className="wd-mono">localStorage</span> (separate from the inspected remote website).
+            Showing this simulator&apos;s own browser <span className="wd-mono">localStorage</span> (separate from the inspected remote website).
           </p>
           {filteredAppStorage.length === 0 ? (
             <p className="py-8 text-center text-[13px] text-[var(--wd-text-muted)]">
-              No matching keys in WeDebug localStorage.
+              No matching keys in localStorage.
             </p>
           ) : (
             <div className="overflow-x-auto rounded-[var(--wd-radius-md)] border border-[var(--wd-border-subtle)] bg-[var(--wd-bg-surface)]">
@@ -212,10 +198,10 @@ function StorageView({ report }: ModuleContextProps) {
                 <tbody className="divide-y divide-[var(--wd-border-subtle)]">
                   {filteredAppStorage.map((entry) => (
                     <tr key={entry.key} className="hover:bg-[var(--wd-bg-surface-alt)]">
-                      <td className="wd-mono whitespace-nowrap px-3 py-2 font-semibold text-[var(--wd-text-primary)]">
+                      <td className="wd-mono wd-selectable whitespace-nowrap px-3 py-2 font-semibold text-[var(--wd-text-primary)]">
                         {entry.key}
                       </td>
-                      <td className="wd-mono max-w-[300px] truncate px-3 py-2 text-[var(--wd-text-secondary)]" title={entry.value}>
+                      <td className="wd-mono wd-selectable max-w-[300px] truncate px-3 py-2 text-[var(--wd-text-secondary)]" title={entry.value}>
                         {entry.value}
                       </td>
                       <td className="wd-mono whitespace-nowrap px-3 py-2 text-right text-[var(--wd-text-muted)]">
@@ -223,9 +209,7 @@ function StorageView({ report }: ModuleContextProps) {
                       </td>
                       <td className="whitespace-nowrap px-3 py-2 text-right">
                         <div className="inline-flex items-center gap-1">
-                          <Button size="sm" variant="ghost" onClick={() => void handleCopy(entry.value, `app-${entry.key}`)}>
-                            <Icon name={copiedKey === `app-${entry.key}` ? 'check' : 'copy'} size="xs" />
-                          </Button>
+                          <CopyButton text={entry.value} ariaLabel={`Copy ${entry.key}`} />
                           <Button size="sm" variant="ghost" onClick={() => handleDeleteAppKey(entry.key)} aria-label={`Delete ${entry.key}`}>
                             <Icon name="close" size="xs" />
                           </Button>

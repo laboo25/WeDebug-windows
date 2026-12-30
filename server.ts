@@ -11,7 +11,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
-const APP_VERSION = '0.13.0-beta';
+const APP_VERSION = '0.16.0-beta';
 const MAX_REDIRECTS = 5;
 const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
 const REQUEST_TIMEOUT_MS = 8000;
@@ -109,7 +109,7 @@ async function validatePublicUrl(rawInput: string): Promise<URL> {
   return parsed;
 }
 
-async function fetchBoundedResponse(initialUrl: string) {
+async function fetchBoundedResponse(initialUrl: string, hardReload = false) {
   let currentUrl = await validatePublicUrl(initialUrl);
   const redirectChain: Array<{ url: string; status: number }> = [];
   const startedAt = Date.now();
@@ -121,14 +121,20 @@ async function fetchBoundedResponse(initialUrl: string) {
 
     let response: globalThis.Response;
     try {
+      const requestHeaders: Record<string, string> = {
+        'User-Agent': `WeDebug-Simulator/${APP_VERSION}`,
+        Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+      };
+      if (hardReload) {
+        requestHeaders['Cache-Control'] = 'no-cache, no-store, max-age=0';
+        requestHeaders.Pragma = 'no-cache';
+      }
       response = await fetch(currentUrl.toString(), {
         method: 'GET',
         redirect: 'manual',
         signal: controller.signal,
-        headers: {
-          'User-Agent': `WeDebug-Simulator/${APP_VERSION}`,
-          Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-        },
+        cache: hardReload ? 'no-store' : 'default',
+        headers: requestHeaders,
       });
     } catch (err) {
       clearTimeout(timer);
@@ -936,13 +942,14 @@ async function startServer() {
   // Live website inspection endpoint matching wedebug-native/src/app/inspector.rs
   app.post('/api/inspect', async (req: Request, res: Response) => {
     const rawUrl = typeof req.body?.url === 'string' ? req.body.url : '';
+    const hardReload = Boolean(req.body?.hardReload);
     if (!rawUrl.trim()) {
       res.status(400).json({ error: 'Please enter a website URL to inspect.' });
       return;
     }
 
     try {
-      const fetchResult = await fetchBoundedResponse(rawUrl);
+      const fetchResult = await fetchBoundedResponse(rawUrl, hardReload);
       const { response, finalUrl, redirectChain, ttfbMs, totalMs, bodyText } = fetchResult;
       const bodyBytes = fetchResult.bodyBytes ?? Buffer.byteLength(bodyText, 'utf-8');
       const truncated = fetchResult.truncated ?? false;

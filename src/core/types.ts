@@ -270,6 +270,7 @@ export interface BrowserTabState {
   isLoading: boolean;
   error: string | null;
   layoutMode: InspectLayoutMode;
+  inspectorOpen: boolean;
   isPickMode: boolean;
   selectedElementIndex: number | null;
 }

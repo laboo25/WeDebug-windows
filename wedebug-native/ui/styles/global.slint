@@ -55,9 +55,10 @@ export global Theme {
     out property <length> devtabs-height: 36px;
     out property <length> control-height: 30px;
     out property <length> statusbar-height: 24px;
-    out property <length> dock-btn-size: 40px;
-    out property <length> dock-btn-radius: 11px;
-    out property <length> dock-radius: 18px;
+    out property <length> dock-btn-size: 30px;
+    out property <length> dock-btn-radius: 7px;
+    out property <length> dock-radius: 11px;
+    out property <length> dock-icon-size: 15px;
     out property <color> tooltip-bg: #111113;
 
     // Spacing & Radius Scale (6–8px flat rounded controls)
@@ -71,15 +72,17 @@ export global Theme {
     out property <length> radius-lg: 8px;
     out property <length> radius-omnibox: 8px;
 
-    // Typography Scale
+    // Typography System — Inter (UI & Display) · JetBrains Mono / Consolas (Data & Code)
     out property <length> font-xs: 11px;
     out property <length> font-sm: 12px;
     out property <length> font-base: 13px;
     out property <length> font-md: 15px;
     out property <length> font-lg: 20px;
     out property <length> font-xl: 28px;
-    out property <string> font-sans: "Segoe UI";
+    out property <string> font-sans: "Inter";
+    out property <string> font-display: "Inter";
     out property <string> font-mono: "JetBrains Mono";
+    out property <string> font-code: "Consolas";
 }
 
 export struct BrowserTabItem {

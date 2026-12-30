@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { formatBytes } from '../core/format';
 import type { ModuleContextProps, SimulatorModule } from '../core/types';
-import { CodeViewer, KeyValueList, PanelHeader, SearchField, SeverityLabel } from '../components/ui';
+import { CodeViewer, CopyButton, KeyValueList, PanelHeader, SearchField, SeverityLabel } from '../components/ui';
 
 function ReduxToolkitView({ report }: ModuleContextProps) {
   const [query, setQuery] = useState('');
@@ -49,16 +49,24 @@ function ReduxToolkitView({ report }: ModuleContextProps) {
         }
       />
 
-      <KeyValueList rows={summaryRows} monoValues={false} />
+      <KeyValueList rows={summaryRows} monoValues={false} showCopyAll />
 
       {rx.warnings.length > 0 && (
         <section className="space-y-2 border-t border-[var(--wd-border-subtle)] pt-5">
           <h3 className="text-sm font-semibold text-[var(--wd-text-primary)]">State Warnings</h3>
-          <div className="divide-y divide-[var(--wd-border-subtle)]">
+          <div className="divide-y divide-[var(--wd-border-subtle)] border-y border-[var(--wd-border-subtle)]">
             {rx.warnings.map((w, i) => (
-              <div key={i} className="flex flex-col gap-1.5 py-2.5 sm:flex-row sm:items-center sm:gap-3">
-                <SeverityLabel severity="warn" />
-                <span className="text-xs text-[var(--wd-text-primary)]">{w}</span>
+              <div
+                key={i}
+                className="group flex items-start justify-between gap-3 px-2 py-2.5 transition-colors duration-100 hover:bg-[var(--wd-bg-surface-alt)]/70"
+              >
+                <div className="flex min-w-0 flex-1 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
+                  <SeverityLabel severity="warn" />
+                  <span className="wd-selectable text-xs text-[var(--wd-text-primary)]">{w}</span>
+                </div>
+                <div className="shrink-0 sm:opacity-0 sm:transition-opacity sm:group-hover:opacity-100 sm:focus-within:opacity-100">
+                  <CopyButton text={w} ariaLabel="Copy state warning" title="Copy warning" />
+                </div>
               </div>
             ))}
           </div>
@@ -71,6 +79,7 @@ function ReduxToolkitView({ report }: ModuleContextProps) {
         </h3>
         <KeyValueList
           rows={sliceRows}
+          showCopyAll
           emptyMessage="No serialized JSON state slices were embedded in this page."
         />
       </section>

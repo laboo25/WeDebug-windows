@@ -5,6 +5,59 @@ Every project update must add or update its corresponding entry in this file and
 
 ---
 
+## `0.16.0-beta` — Modern Typography, Universal Copy, Hard Reload & URL Arrow Button
+**Type:** New Feature / UX & Typography Polish  
+**Release Files:** `WeDebug-v0.16.0-setup-x64.exe` · `WeDebug-v0.16.0-portable-x64.exe`
+
+### Added & Changed
+- **Modern Typography System (`index.html`, `src/styles/global.css`, `src/components/ui/PanelHeader.tsx`, `CodeViewer.tsx`, `InspectPreviewPane.tsx`, `wedebug-native/ui/styles/global.slint`, `ui/main.slint`)**:
+  - Replaced `Plus Jakarta Sans` with **`Inter`** (UI & Display with macOS optical features `"cv02", "cv03", "cv04", "cv11"` and tight display/heading tracking), paired with **`JetBrains Mono`** (URLs, headers, keys, selectors, logs, tabular metrics) and **`Consolas`** (code blocks, CDP port inputs, JS evaluation input, hex swatches).
+  - Added semantic `--wd-font-display` / `--wd-font-code` CSS tokens & `.wd-display`, `.wd-heading`, `.wd-code` utility classes, mirrored by `Theme.font-display` and `Theme.font-code` in native Slint.
+- **Universal Select & Copy Across All Tools (`OverviewModule`, `AssetsModule`, `PerformanceModule`, `ReactToolkitModule`, `ReduxToolkitModule`, `LightroomToolsModule`, `ServerDebugModule`, `RemoteDebugModule`, `ProjectModule`, `wedebug-native/ui/main.slint`)**:
+  - Added `.wd-selectable` and one-click `CopyButton` / `Copy all` / `Copy URLs` / `Copy palette` / `Copy command` across every remaining tool module (removing duplicate clipboard state in `RemoteDebugModule`), and added a **Copy** button to the native **Selected Element** banner.
+- **Hard Reload via Hold or Right-Click (`src/components/layout/BrowserChrome.tsx`, `src/App.tsx`, `server.ts`, `wedebug-native/ui/main.slint`, `src/main.rs`, `src/app/inspector.rs`)**:
+  - Holding the Refresh button (`480ms`) triggers **Hard Reload** directly (`Cache-Control: no-cache, no-store, max-age=0` + `Pragma: no-cache`, clears cached native preview image, shows `"Hard reloaded (cache bypassed)"` feedback).
+  - Right-clicking the Refresh button opens a crisp flat macOS-style menu with **Reload** (`Ctrl+R`) and **Hard Reload** (`No cache`).
+- **Compact URL Bar Arrow Button (`src/components/layout/BrowserChrome.tsx`, `wedebug-native/ui/main.slint`)**:
+  - Replaced the inline `"Inspect"` text button inside the address bar with a clean, compact **`28×24px` primary blue Arrow button** (`ri-arrow-right-line`, switching to `refresh` while loading) for a sharper macOS-inspired toolbar.
+- **Professional Naming & Copy Cleanup (`ProjectModule.tsx`, `RemoteDebugModule.tsx`)**:
+  - Updated `ProjectModule` heading to **Appearance & Release Info**, fixed stale `"alpha roadmap"` text to `"beta roadmap"`, and refined tool section labels for consistent engineering naming.
+- **Version Sync**: Bumped version **`0.16.0-beta`** across `package.json`, `index.html`, `server.ts`, `src/core/version.ts`, `wedebug-native/Cargo.toml`, `wedebug-native/ui/main.slint`, `wedebug-native/installer/wedebug.iss`, `wedebug-native/README.md`, `src/modules/ProjectModule.tsx`, and `beta-version.md`.
+
+---
+
+## `0.15.0-beta` — Clean Console & DevTools, Copy/Select, Compact Dock & Smooth Resize
+**Type:** New Feature / Bug Fix / UX Polish  
+**Release Files:** `WeDebug-v0.15.0-setup-x64.exe` · `WeDebug-v0.15.0-portable-x64.exe`
+
+### Added & Changed
+- **Clean Console & All DevTools (`src/modules/ConsoleModule.tsx`, `DiagnosticsModule.tsx`, `StorageModule.tsx`, `CookiesModule.tsx`, `NetworkModule.tsx`, `ElementsModule.tsx`, `RemoteDebugModule.tsx`, `wedebug-native/ui/main.slint`)**:
+  - Redesigned **Console** with clean `All | Errors | Warnings | Info | Logs` tabs with counts, `3px` colored left severity stripes, outline Remix Icons, `Copy all` + `Clear/Restore`, and a collapsed-by-default **Live CDP** toggle.
+  - Removed raw protocol jargon, literal backticks, and internal folder names across Console, Storage, Cookies, and Remote panels.
+- **Reusable One-Click Copy & Text Selection (`src/components/ui/CopyButton.tsx`, `src/core/format.ts`, `src/styles/global.css`, `wedebug-native/ui/components/reusable.slint`, `wedebug-native/src/main.rs`)**:
+  - Added single reusable `CopyButton` + `copyToClipboard` fallback and `.wd-selectable` text selection highlight across Console, Diagnostics, Elements, Network, Cookies, Storage, and CodeViewer.
+  - Added zero-crate native Win32 UTF-16 clipboard copy (`CF_UNICODETEXT`), `copy-text` / `copy-console` callbacks, `Copy All` in native Console, hover-revealed copy buttons on `KeyValueRow` and `DiagnosticRow` (plus `3px` severity stripes), and transient status feedback in the bottom status bar.
+- **Compact Standard Floating Dock (`src/components/layout/FloatingDock.tsx`, `FloatingDevTools.tsx`, `InspectPreviewPane.tsx`, `wedebug-native/ui/styles/global.slint`, `ui/components/reusable.slint`, `ui/main.slint`)**:
+  - Standardized dock height to **`40px`** (`30×30px` buttons, `15px` icons, `18×30px` grip with `13px` icon, `1×18px` dividers inside `7px` wrappers, `11px` radius, `12px` bottom offset, `544px` expanded / `60px` minimized in native) and adjusted popup/preview bottom clearance to `64px`.
+- **Smooth, Bug-Free Window Resizing (`wedebug-native/src/main.rs`, `wedebug-native/ui/main.slint`, `src/components/layout/FloatingDock.tsx`)**:
+  - Installed a thread-safe zero-crate Win32 `WndProc` subclass after `window.show()` handling `WM_GETMINMAXINFO` (`720×520` logical min size + taskbar-safe monitor `rc_work` maximize bounds), `WM_NCHITTEST` (native 8-direction `6px` DPI-scaled border resize), `WM_SIZE` (syncs maximize state on Win+Arrow snap), `WM_EXITSIZEMOVE` (resets Slint pointer state), and `WM_NCDESTROY` cleanup.
+  - Removed async event-loop hop from drag/resize start for frame-0 responsiveness, enlarged fallback non-Windows resize grips, and eliminated `ResizeObserver` churn in the simulator `FloatingDock` using `positionRef`.
+- **Version Sync**: Bumped version **`0.15.0-beta`** across `package.json`, `index.html`, `server.ts`, `src/core/version.ts`, `wedebug-native/Cargo.toml`, `wedebug-native/ui/main.slint`, `wedebug-native/installer/wedebug.iss`, `wedebug-native/README.md`, `src/modules/ProjectModule.tsx`, and `beta-version.md`.
+
+---
+
+## `0.14.0-beta` — Preview-First Workspace, Relative Tool Popup Modal & Split View
+**Type:** New Feature / UX Architecture Upgrade  
+**Release Files:** `WeDebug-v0.14.0-setup-x64.exe` · `WeDebug-v0.14.0-portable-x64.exe`
+
+### Added & Changed
+- **Preview-First Loading Flow (`src/App.tsx`, `src/components/layout/InspectPreviewPane.tsx`, `wedebug-native/ui/main.slint`, `wedebug-native/src/main.rs`)**: Entering a website URL now opens the full-viewport **Web Preview** immediately with the Floating Bottom Dock (or Sidebar) cleanly visible.
+- **Relative Inspector Popup Modal (`src/components/layout/FloatingDevTools.tsx`, `wedebug-native/ui/main.slint`)**: Clicking **`Inspect`** on the loaded page, picking an element, or clicking any Dock/Sidebar tool opens that tool inside a polished, flat `14px`-radius **Relative Popup Modal** anchored above the dock (draggable header with double-click reset, corner resize handle in simulator, collapse/expand, `Escape` / `×` close back to unobstructed preview, and single unified inspector surface in native Slint with zero duplication).
+- **One-Click Split View Switching (`src/components/layout/BrowserChrome.tsx`, `src/App.tsx`, `wedebug-native/ui/main.slint`)**: Renamed `Float` to **`Popup`** in the `Pick | Split | Popup` toolbar control, added a **`Split`** button right inside the popup modal header (and **`Popup`** / **`×`** in the Split panel header), and kept tool switching seamless in both modes.
+- **Version Sync**: Bumped version **`0.14.0-beta`** across `package.json`, `index.html`, `server.ts`, `src/core/version.ts`, `wedebug-native/Cargo.toml`, `wedebug-native/ui/main.slint`, `wedebug-native/installer/wedebug.iss`, `wedebug-native/README.md`, `src/modules/ProjectModule.tsx`, and `beta-version.md`.
+
+---
+
 ## `0.13.0-beta` — Floating Bottom Dock Mode & Navigation Layout Settings
 **Type:** New Feature  
 **Release Files:** `WeDebug-v0.13.0-setup-x64.exe` · `WeDebug-v0.13.0-portable-x64.exe`

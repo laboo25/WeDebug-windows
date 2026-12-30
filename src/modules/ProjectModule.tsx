@@ -22,7 +22,10 @@ const BETA_PHASES = [
   { key: 'Phase 17 · Rust E0382 & Slint 1.19 Binding Loop Fix', value: 'Hoisted Arc::clone(&browser_state) outside on_attach_cdp and on_attach_cdp_target closures and broke Slint 1.19 is-compact layout binding loops via explicit root/layout bounds (0.11.2-beta)', note: 'Complete' },
   { key: 'Phase 18 · Status Bar Docking & Native Win32 Input Fix', value: 'Moved 24px status bar to bottom of outer VerticalLayout, added clip: true on viewport, switched Minimize/Maximize/Close to direct Win32 ShowWindow/IsZoomed/PostMessageW, cleared resize-grip overlap on caption buttons, deferred WM_NCLBUTTONDOWN with GetCursorPos + GetAsyncKeyState, and reset Slint pointer state after drag/resize so tabs and buttons never freeze (0.11.3-beta)', note: 'Complete' },
   { key: 'Phase 19 · Flat macOS-Inspired Redesign & Remix Icons', value: 'Redesigned both native Rust+Slint and simulator UI with flat 1px-hairline dark/light tokens (#0066d6 primary, #0a84ff accent), collapsible 220px sidebar grouped into Inspect/Analyze/Toolkits/Connect, outline Remix Icons, 40px title row with Windows 46x40 caption controls, 44px toolbar with inline Inspect + Port/Attach CDP + Pick/Split/Float segmented control, centered 72px-logo Welcome screen, and persisted theme/sidebar preferences (0.12.0-beta)', note: 'Complete' },
-  { key: 'Phase 20 · Floating Bottom Dock & Layout Settings', value: `Added draggable, minimizable Floating Bottom Dock mode (default) with single drop shadow, 6-dot grip handle (double-click reset, arrow-key nudge in simulator, 8px viewport clamping), grouped hairline dividers, #111113 hover tooltips, shared NAV_GROUPS registry, and toolbar Settings gear popover to switch between Bottom Dock and Sidebar layouts (plus theme and dock reset) — synced v${APP_INFO.fullVersion}`, note: 'Complete' },
+  { key: 'Phase 20 · Floating Bottom Dock & Layout Settings', value: 'Added draggable, minimizable Floating Bottom Dock mode (default) with single drop shadow, 6-dot grip handle (double-click reset, arrow-key nudge in simulator, 8px viewport clamping), grouped hairline dividers, #111113 hover tooltips, shared NAV_GROUPS registry, and toolbar Settings gear popover to switch between Bottom Dock and Sidebar layouts (plus theme and dock reset) (0.13.0-beta)', note: 'Complete' },
+  { key: 'Phase 21 · Preview-First & Relative Popup Modal', value: 'Entering any website now opens its full-viewport Preview immediately; clicking Inspect or any Dock/Sidebar tool opens a polished, draggable, resizable Relative Popup Modal right above the dock (Escape/Close returns to unobstructed preview) with one-click Split View side-by-side docking — unified across both native Rust+Slint and simulator (0.14.0-beta)', note: 'Complete' },
+  { key: 'Phase 22 · Clean DevTools, Copy/Select, Standard Dock & Smooth Resize', value: 'Redesigned Console (Error/Warning/Info/Log accent stripes, search, Copy All, collapsible Live CDP guide) and all tool panels with zero jargon/backticks, reusable CopyButton & text selection, zero-crate Win32 clipboard copy, compact standard 40px dock (30px buttons, 15px icons), and native Win32 WM_NCHITTEST/WM_GETMINMAXINFO/WM_SIZE subclass for silky-smooth window resize (0.15.0-beta)', note: 'Complete' },
+  { key: 'Phase 23 · Modern Typography, Universal Copy, Hard Reload & URL Arrow', value: `Bound Inter (UI/Display), JetBrains Mono (data/selectors/logs), and Consolas (code/eval/ports) with macOS optical features, added text selection & Copy across every remaining tool module (plus Copy button on native Selected Element banner), added hold (480ms) and right-click Hard Reload (bypass cache) on the Refresh button, and replaced the inline URL Inspect text button with a compact primary Arrow button (v${APP_INFO.fullVersion})`, note: 'Complete' },
 ];
 
 const ARCHITECTURE_ROWS = [
@@ -46,8 +49,8 @@ function ProjectView({
   return (
     <div className="space-y-7">
       <PanelHeader
-        title="Theme Variables & Release Roadmap"
-        subtitle="Centralized global styling tokens, version sync, and alpha-to-beta progression."
+        title="Appearance & Release Info"
+        subtitle="Centralized design tokens, typography system, version synchronization, and beta release milestones."
       />
 
       <section className="space-y-3">
@@ -107,7 +110,7 @@ function ProjectView({
         <h3 className="text-sm font-semibold text-[var(--wd-text-primary)]">
           Version & Architecture Summary
         </h3>
-        <KeyValueList rows={ARCHITECTURE_ROWS} monoValues={false} />
+        <KeyValueList rows={ARCHITECTURE_ROWS} monoValues={false} showCopyAll />
       </section>
 
       <section className="space-y-2 border-t border-[var(--wd-border-subtle)] pt-5">
@@ -115,7 +118,7 @@ function ProjectView({
           Beta Phases ({APP_INFO.roadmapFile})
         </h3>
         <KeyValueList rows={BETA_PHASES} monoValues={false} />
-        <p className="pt-2 text-xs text-[var(--wd-text-secondary)]">
+        <p className="wd-selectable pt-2 text-xs text-[var(--wd-text-secondary)]">
           All phases in <span className="wd-mono text-[var(--wd-text-primary)]">{APP_INFO.roadmapFile}</span> are complete for <span className="wd-mono text-[var(--wd-text-primary)]">v{APP_INFO.fullVersion}</span>.
         </p>
       </section>
@@ -127,7 +130,7 @@ export const projectModule: SimulatorModule = {
   id: 'project',
   label: 'Theme & Roadmap',
   group: 'Project',
-  description: 'Centralized style variables, version metadata, and alpha roadmap status.',
+  description: 'Centralized design tokens, version metadata, and beta roadmap status.',
   requiresReport: false,
   getCount: () => APP_INFO.version,
   render: (props) => <ProjectView {...props} />,

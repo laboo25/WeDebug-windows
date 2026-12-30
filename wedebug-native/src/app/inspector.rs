@@ -33,6 +33,7 @@ pub struct InspectionReport {
 pub async fn run_inspection(
     registry: &ModuleRegistry,
     raw_url: &str,
+    hard_reload: bool,
 ) -> Result<InspectionReport, String> {
     let requested_url = validate_public_url(raw_url).map_err(|e| e.to_string())?;
     let client = Client::builder()
@@ -47,8 +48,13 @@ pub async fn run_inspection(
     let started = Instant::now();
 
     let response = loop {
-        let resp = client
-            .get(current_url.clone())
+        let mut req = client.get(current_url.clone());
+        if hard_reload {
+            req = req
+                .header(reqwest::header::CACHE_CONTROL, "no-cache, no-store, max-age=0")
+                .header(reqwest::header::PRAGMA, "no-cache");
+        }
+        let resp = req
             .send()
             .await
             .map_err(|e| format!("Request failed: {}", e))?;

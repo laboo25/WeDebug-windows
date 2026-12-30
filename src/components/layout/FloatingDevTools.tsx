@@ -1,101 +1,193 @@
-import { type PointerEvent as ReactPointerEvent, type ReactNode, useRef, useState } from 'react';
-import { Icon } from '../ui';
+import { type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from 'react';
+import type { NavLayoutMode } from '../../registry/navGroups';
+import { Icon, type IconName } from '../ui';
 
 export interface FloatingDevToolsProps {
   title: string;
+  subtitle?: string;
+  icon?: IconName;
+  navMode: NavLayoutMode;
+  containerRef: RefObject<HTMLElement | null>;
   isPickMode: boolean;
   onTogglePickMode: () => void;
   onDockSplit: () => void;
-  onCloseFloating: () => void;
+  onClose: () => void;
   children: ReactNode;
 }
 
+const DEFAULT_WIDTH = 720;
+const DEFAULT_HEIGHT = 440;
+const MIN_WIDTH = 360;
+const MIN_HEIGHT = 240;
+const EDGE_PAD = 12;
+
 /**
- * Draggable, resizable, collapsible floating DevTools window for Floating Mode.
+ * Polished relative Inspector Popup Modal anchored inside the preview workspace.
+ * - Opens cleanly above the Floating Bottom Dock (or centered over preview in Sidebar mode)
+ * - Draggable header (double-click resets position) & corner resize handle
+ * - One-click switch to Split View or Close back to unobstructed preview
  */
 export function FloatingDevTools({
   title,
+  subtitle,
+  icon = 'overview',
+  navMode,
+  containerRef,
   isPickMode,
   onTogglePickMode,
   onDockSplit,
-  onCloseFloating,
+  onClose,
   children,
 }: FloatingDevToolsProps) {
-  const [pos, setPos] = useState({ x: 48, y: 120 });
-  const [size, setSize] = useState({ w: 560, h: 460 });
+  const [offset, setOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [size, setSize] = useState<{ w: number; h: number }>({ w: DEFAULT_WIDTH, h: DEFAULT_HEIGHT });
   const [collapsed, setCollapsed] = useState(false);
 
-  const dragRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(null);
-  const resizeRef = useRef<{ startX: number; startY: number; origW: number; origH: number } | null>(null);
+  const dragRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    origX: number;
+    origY: number;
+  } | null>(null);
+
+  const resizeRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    origW: number;
+    origH: number;
+  } | null>(null);
+
+  const [bounds, setBounds] = useState<{ w: number; h: number }>({ w: 1200, h: 680 });
+
+  const syncBounds = useCallback(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    setBounds({ w: el.clientWidth, h: el.clientHeight });
+  }, [containerRef]);
+
+  useEffect(() => {
+    syncBounds();
+    const el = containerRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(syncBounds);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [containerRef, syncBounds]);
+
+  // Close popup on Escape key for fast preview inspection flow
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
+
+  const dockClearance = navMode === 'dock' ? 64 : 18;
+  const maxWidth = Math.max(MIN_WIDTH, bounds.w - EDGE_PAD * 2);
+  const maxHeight = Math.max(MIN_HEIGHT, bounds.h - dockClearance - EDGE_PAD * 2);
+
+  const modalWidth = Math.min(size.w, maxWidth);
+  const modalHeight = Math.min(size.h, maxHeight);
+
+  const maxOffsetX = Math.max(0, (bounds.w - modalWidth) / 2 - EDGE_PAD);
+  const minOffsetY = -Math.max(0, bounds.h - dockClearance - (collapsed ? 42 : modalHeight) - EDGE_PAD);
+  const maxOffsetY = navMode === 'dock' ? 0 : Math.max(0, dockClearance - EDGE_PAD);
+
+  const clampedX = Math.round(Math.min(maxOffsetX, Math.max(-maxOffsetX, offset.x)));
+  const clampedY = Math.round(Math.min(maxOffsetY, Math.max(minOffsetY, offset.y)));
 
   const onHeaderPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if ((e.target as HTMLElement).closest('button')) return;
+    if (e.button !== 0 || (e.target as HTMLElement).closest('button')) return;
     e.currentTarget.setPointerCapture(e.pointerId);
-    dragRef.current = { startX: e.clientX, startY: e.clientY, origX: pos.x, origY: pos.y };
+    dragRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      origX: clampedX,
+      origY: clampedY,
+    };
   };
 
   const onHeaderPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (!dragRef.current) return;
-    const dx = e.clientX - dragRef.current.startX;
-    const dy = e.clientY - dragRef.current.startY;
-    const maxX = Math.max(24, window.innerWidth - 180);
-    const maxY = Math.max(90, window.innerHeight - 56);
-    setPos({
-      x: Math.min(maxX, Math.max(12, dragRef.current.origX + dx)),
-      y: Math.min(maxY, Math.max(84, dragRef.current.origY + dy)),
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    setOffset({
+      x: drag.origX + (e.clientX - drag.startX),
+      y: drag.origY + (e.clientY - drag.startY),
     });
   };
 
-  const onHeaderPointerUp = () => {
-    dragRef.current = null;
+  const onHeaderPointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (dragRef.current?.pointerId === e.pointerId) {
+      dragRef.current = null;
+    }
   };
 
   const onResizePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     e.stopPropagation();
     e.currentTarget.setPointerCapture(e.pointerId);
-    resizeRef.current = { startX: e.clientX, startY: e.clientY, origW: size.w, origH: size.h };
+    resizeRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      origW: modalWidth,
+      origH: modalHeight,
+    };
   };
 
   const onResizePointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (!resizeRef.current) return;
-    const dx = e.clientX - resizeRef.current.startX;
-    const dy = e.clientY - resizeRef.current.startY;
+    const r = resizeRef.current;
+    if (!r || r.pointerId !== e.pointerId) return;
     setSize({
-      w: Math.min(window.innerWidth - 32, Math.max(340, resizeRef.current.origW + dx)),
-      h: Math.min(window.innerHeight - 110, Math.max(240, resizeRef.current.origH + dy)),
+      w: Math.min(maxWidth, Math.max(MIN_WIDTH, r.origW + (e.clientX - r.startX))),
+      h: Math.min(maxHeight, Math.max(MIN_HEIGHT, r.origH + (e.clientY - r.startY))),
     });
   };
 
-  const onResizePointerUp = () => {
-    resizeRef.current = null;
+  const onResizePointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (resizeRef.current?.pointerId === e.pointerId) {
+      resizeRef.current = null;
+    }
   };
-
-  const clampedWidth = Math.min(size.w, typeof window !== 'undefined' ? window.innerWidth - 24 : size.w);
-  const clampedHeight = Math.min(size.h, typeof window !== 'undefined' ? window.innerHeight - 120 : size.h);
 
   return (
     <div
+      role="dialog"
+      aria-label={`${title} inspector popup`}
       style={{
-        left: `${pos.x}px`,
-        top: `${pos.y}px`,
-        width: `${clampedWidth}px`,
-        height: collapsed ? 'auto' : `${clampedHeight}px`,
+        bottom: `${dockClearance}px`,
+        width: `${modalWidth}px`,
+        height: collapsed ? '42px' : `${modalHeight}px`,
+        transform: `translate(calc(-50% + ${clampedX}px), ${clampedY}px)`,
       }}
-      className="fixed z-40 flex flex-col overflow-hidden rounded-[var(--wd-radius-lg)] border border-[var(--wd-border-strong)] bg-[var(--wd-bg-surface)] shadow-xl"
+      className="wd-popup-shadow wd-popup-enter absolute left-1/2 z-30 flex flex-col overflow-hidden rounded-[14px] border border-[var(--line)] bg-[var(--bg)]"
     >
-      {/* Draggable Floating Titlebar */}
+      {/* Draggable Popup Header (double-click resets position) */}
       <div
         onPointerDown={onHeaderPointerDown}
         onPointerMove={onHeaderPointerMove}
         onPointerUp={onHeaderPointerUp}
         onPointerCancel={onHeaderPointerUp}
-        className="flex h-[36px] shrink-0 cursor-move select-none items-center justify-between gap-2 border-b border-[var(--wd-border-subtle)] bg-[var(--wd-bg-chrome)] px-2.5"
+        onDoubleClick={() => setOffset({ x: 0, y: 0 })}
+        className="flex h-[42px] shrink-0 cursor-move select-none items-center justify-between gap-2 border-b border-[var(--line)] bg-[var(--bar)] px-3"
       >
         <div className="flex min-w-0 items-center gap-2">
-          <Icon name="window-float" size="xs" className="text-[var(--wd-text-secondary)]" />
-          <span className="truncate text-[12px] font-semibold text-[var(--wd-text-primary)]">
+          <span className="inline-flex h-[24px] w-[24px] shrink-0 items-center justify-center rounded-[6px] bg-[var(--sel)] text-[var(--accent)]">
+            <Icon name={icon} size="sm" />
+          </span>
+          <span className="truncate text-[13px] font-semibold text-[var(--text)]">
             {title}
           </span>
+          {subtitle && (
+            <span className="wd-mono hidden truncate text-[11px] text-[var(--muted)] sm:inline">
+              · {subtitle}
+            </span>
+          )}
         </div>
 
         <div className="flex shrink-0 items-center gap-1">
@@ -104,40 +196,43 @@ export function FloatingDevTools({
             onClick={onTogglePickMode}
             title="Pick Element (Alt+I)"
             aria-label="Toggle pick element mode"
-            className={`wd-focus inline-flex h-6 w-6 items-center justify-center rounded-[var(--wd-radius-sm)] transition-colors ${
+            aria-pressed={isPickMode}
+            className={`wd-focus inline-flex h-[26px] items-center gap-1 rounded-[6px] px-2 text-[11.5px] font-medium transition-colors ${
               isPickMode
-                ? 'bg-[var(--wd-status-info)]/20 text-[var(--wd-status-info)]'
-                : 'text-[var(--wd-text-secondary)] hover:bg-[var(--wd-bg-hover)] hover:text-[var(--wd-text-primary)]'
+                ? 'bg-[var(--primary)] text-white'
+                : 'text-[var(--muted)] hover:bg-[var(--wd-bg-hover)] hover:text-[var(--text)]'
             }`}
           >
             <Icon name="cursor-select" size="xs" />
+            <span className="hidden sm:inline">Pick</span>
           </button>
           <button
             type="button"
             onClick={onDockSplit}
-            title="Dock to Split Screen"
-            aria-label="Dock to Split Screen"
-            className="wd-focus inline-flex h-6 w-6 items-center justify-center rounded-[var(--wd-radius-sm)] text-[var(--wd-text-secondary)] transition-colors hover:bg-[var(--wd-bg-hover)] hover:text-[var(--wd-text-primary)]"
+            title="Switch to Split View"
+            aria-label="Switch to Split View"
+            className="wd-focus inline-flex h-[26px] items-center gap-1 rounded-[6px] border border-[var(--line)] bg-[var(--raised)] px-2 text-[11.5px] font-medium text-[var(--text)] transition-colors hover:bg-[var(--fill)]"
           >
             <Icon name="layout-split" size="xs" />
+            <span className="hidden sm:inline">Split</span>
           </button>
           <button
             type="button"
             onClick={() => setCollapsed((prev) => !prev)}
-            title={collapsed ? 'Expand floating panel' : 'Collapse floating panel'}
-            aria-label={collapsed ? 'Expand floating panel' : 'Collapse floating panel'}
-            className="wd-focus inline-flex h-6 w-6 items-center justify-center rounded-[var(--wd-radius-sm)] text-[var(--wd-text-secondary)] transition-colors hover:bg-[var(--wd-bg-hover)] hover:text-[var(--wd-text-primary)]"
+            title={collapsed ? 'Expand popup' : 'Collapse popup'}
+            aria-label={collapsed ? 'Expand popup' : 'Collapse popup'}
+            className="wd-focus inline-flex h-[26px] w-[26px] items-center justify-center rounded-[6px] text-[var(--muted)] transition-colors hover:bg-[var(--wd-bg-hover)] hover:text-[var(--text)]"
           >
             <Icon name={collapsed ? 'window-maximize' : 'window-minimize'} size="xs" />
           </button>
           <button
             type="button"
-            onClick={onCloseFloating}
-            title="Return to Standard view"
-            aria-label="Return to Standard view"
-            className="wd-focus inline-flex h-6 w-6 items-center justify-center rounded-[var(--wd-radius-sm)] text-[var(--wd-text-secondary)] transition-colors hover:bg-[var(--wd-bg-hover)] hover:text-[var(--wd-text-primary)]"
+            onClick={onClose}
+            title="Close popup (Esc)"
+            aria-label="Close inspector popup"
+            className="wd-focus inline-flex h-[26px] w-[26px] items-center justify-center rounded-[6px] text-[var(--muted)] transition-colors hover:bg-[var(--danger)] hover:text-white"
           >
-            <Icon name="close" size="xs" />
+            <Icon name="close" size="sm" />
           </button>
         </div>
       </div>
@@ -152,13 +247,13 @@ export function FloatingDevTools({
             onPointerMove={onResizePointerMove}
             onPointerUp={onResizePointerUp}
             onPointerCancel={onResizePointerUp}
-            title="Drag to resize"
-            aria-label="Resize floating inspector"
-            className="absolute right-0 bottom-0 h-4 w-4 cursor-nwse-resize"
+            title="Drag to resize popup"
+            aria-label="Resize inspector popup"
+            className="absolute right-0 bottom-0 h-4 w-4 cursor-nwse-resize touch-none"
           >
             <span
               aria-hidden="true"
-              className="absolute right-1 bottom-1 block h-2 w-2 border-r-2 border-b-2 border-[var(--wd-border-strong)]"
+              className="absolute right-1.5 bottom-1.5 block h-2 w-2 border-r-2 border-b-2 border-[var(--muted)]/60"
             />
           </div>
         </div>

@@ -128,15 +128,32 @@ fn save_current_ui_prefs(ui: &MainWindow) {
 
 #[cfg(windows)]
 mod native_frame {
+    use std::cell::RefCell;
+    use std::sync::atomic::{AtomicIsize, AtomicU32, Ordering};
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-    use slint::Window;
+    use slint::{ComponentHandle, Weak, Window};
+    use crate::MainWindow;
 
     const WM_NCLBUTTONDOWN: u32 = 0x00A1;
+    const WM_NCHITTEST: u32 = 0x0084;
+    const WM_GETMINMAXINFO: u32 = 0x0024;
+    const WM_SIZE: u32 = 0x0005;
+    const WM_NCDESTROY: u32 = 0x0082;
+    const WM_EXITSIZEMOVE: u32 = 0x0232;
     const WM_CLOSE: u32 = 0x0010;
     const SW_MAXIMIZE: i32 = 3;
     const SW_MINIMIZE: i32 = 6;
     const SW_RESTORE: i32 = 9;
     const VK_LBUTTON: i32 = 0x01;
+    const GWLP_WNDPROC: i32 = -4;
+    const SIZE_MAXIMIZED: usize = 2;
+    const SIZE_RESTORED: usize = 0;
+    const MONITOR_DEFAULTTONEAREST: u32 = 2;
+    const CF_UNICODETEXT: u32 = 13;
+    const GMEM_MOVEABLE: u32 = 0x0002;
+    const MIN_LOGICAL_WIDTH: f32 = 720.0;
+    const MIN_LOGICAL_HEIGHT: f32 = 520.0;
+    const RESIZE_BORDER_LOGICAL: f32 = 6.0;
 
     pub const HTCAPTION: usize = 2;
     pub const HTLEFT: usize = 10;
@@ -148,10 +165,41 @@ mod native_frame {
     pub const HTBOTTOMLEFT: usize = 16;
     pub const HTBOTTOMRIGHT: usize = 17;
 
+    static ORIG_WNDPROC: AtomicIsize = AtomicIsize::new(0);
+    static SCALE_MILLI: AtomicU32 = AtomicU32::new(1000);
+    thread_local! {
+        static SUBCLASS_UI: RefCell<Option<Weak<MainWindow>>> = const { RefCell::new(None) };
+    }
+
     #[repr(C)]
     struct Point {
         x: i32,
         y: i32,
+    }
+
+    #[repr(C)]
+    struct Rect {
+        left: i32,
+        top: i32,
+        right: i32,
+        bottom: i32,
+    }
+
+    #[repr(C)]
+    struct MinMaxInfo {
+        pt_reserved: Point,
+        pt_max_size: Point,
+        pt_max_position: Point,
+        pt_min_track_size: Point,
+        pt_max_track_size: Point,
+    }
+
+    #[repr(C)]
+    struct MonitorInfo {
+        cb_size: u32,
+        rc_monitor: Rect,
+        rc_work: Rect,
+        dw_flags: u32,
     }
 
     #[link(name = "user32")]
@@ -163,6 +211,166 @@ mod native_frame {
         fn IsZoomed(hwnd: isize) -> i32;
         fn GetCursorPos(point: *mut Point) -> i32;
         fn GetAsyncKeyState(vkey: i32) -> i16;
+        fn GetWindowRect(hwnd: isize, rect: *mut Rect) -> i32;
+        fn MonitorFromWindow(hwnd: isize, flags: u32) -> isize;
+        fn GetMonitorInfoW(hmonitor: isize, info: *mut MonitorInfo) -> i32;
+        fn SetWindowLongPtrW(hwnd: isize, index: i32, new_long: isize) -> isize;
+        fn CallWindowProcW(
+            prev: isize,
+            hwnd: isize,
+            msg: u32,
+            wparam: usize,
+            lparam: isize,
+        ) -> isize;
+        fn OpenClipboard(hwnd: isize) -> i32;
+        fn EmptyClipboard() -> i32;
+        fn SetClipboardData(format: u32, hmem: isize) -> isize;
+        fn CloseClipboard() -> i32;
+    }
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GlobalAlloc(flags: u32, bytes: usize) -> isize;
+        fn GlobalLock(hmem: isize) -> *mut u8;
+        fn GlobalUnlock(hmem: isize) -> i32;
+        fn GlobalFree(hmem: isize) -> isize;
+    }
+
+    fn current_scale() -> f32 {
+        let milli = SCALE_MILLI.load(Ordering::Relaxed);
+        (milli as f32 / 1000.0).max(1.0)
+    }
+
+    fn sync_maximized_to_ui(maximized: bool) {
+        SUBCLASS_UI.with(|cell| {
+            let Ok(guard) = cell.try_borrow() else { return };
+            if let Some(ui) = guard.as_ref().and_then(|w| w.upgrade()) {
+                if ui.get_is_maximized() != maximized {
+                    ui.set_is_maximized(maximized);
+                }
+            }
+        });
+    }
+
+    fn reset_pointer_after_size_move() {
+        SUBCLASS_UI.with(|cell| {
+            let Ok(guard) = cell.try_borrow() else { return };
+            if let Some(ui) = guard.as_ref().and_then(|w| w.upgrade()) {
+                #[allow(deprecated)]
+                let _ = ui.window().try_dispatch_event(
+                    slint::platform::WindowEvent::PointerReleased {
+                        position: slint::LogicalPosition::new(-1.0, -1.0),
+                        button: slint::platform::PointerEventButton::Left,
+                    },
+                );
+                #[allow(deprecated)]
+                let _ = ui.window().try_dispatch_event(
+                    slint::platform::WindowEvent::PointerExited,
+                );
+            }
+        });
+    }
+
+    unsafe extern "system" fn subclass_wndproc(
+        hwnd: isize,
+        msg: u32,
+        wparam: usize,
+        lparam: isize,
+    ) -> isize {
+        let orig = ORIG_WNDPROC.load(Ordering::SeqCst);
+
+        match msg {
+            WM_GETMINMAXINFO if lparam != 0 => {
+                let info = &mut *(lparam as *mut MinMaxInfo);
+                let scale = current_scale();
+                info.pt_min_track_size.x = (MIN_LOGICAL_WIDTH * scale).round() as i32;
+                info.pt_min_track_size.y = (MIN_LOGICAL_HEIGHT * scale).round() as i32;
+
+                let hmon = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+                if hmon != 0 {
+                    let mut mi = MonitorInfo {
+                        cb_size: std::mem::size_of::<MonitorInfo>() as u32,
+                        rc_monitor: Rect { left: 0, top: 0, right: 0, bottom: 0 },
+                        rc_work: Rect { left: 0, top: 0, right: 0, bottom: 0 },
+                        dw_flags: 0,
+                    };
+                    if GetMonitorInfoW(hmon, &mut mi) != 0 {
+                        info.pt_max_position.x = mi.rc_work.left - mi.rc_monitor.left;
+                        info.pt_max_position.y = mi.rc_work.top - mi.rc_monitor.top;
+                        info.pt_max_size.x = mi.rc_work.right - mi.rc_work.left;
+                        info.pt_max_size.y = mi.rc_work.bottom - mi.rc_work.top;
+                    }
+                }
+                return 0;
+            }
+            WM_NCHITTEST if IsZoomed(hwnd) == 0 => {
+                let mut rect = Rect { left: 0, top: 0, right: 0, bottom: 0 };
+                if GetWindowRect(hwnd, &mut rect) != 0 {
+                    let x = (lparam as u16) as i16 as i32;
+                    let y = ((lparam >> 16) as u16) as i16 as i32;
+                    let border = (RESIZE_BORDER_LOGICAL * current_scale()).round().max(5.0) as i32;
+
+                    let on_left = x >= rect.left && x < rect.left + border;
+                    let on_right = x <= rect.right && x >= rect.right - border;
+                    let on_top = y >= rect.top && y < rect.top + border;
+                    let on_bottom = y <= rect.bottom && y >= rect.bottom - border;
+
+                    if on_top && on_left {
+                        return HTTOPLEFT as isize;
+                    }
+                    if on_top && on_right {
+                        return HTTOPRIGHT as isize;
+                    }
+                    if on_bottom && on_left {
+                        return HTBOTTOMLEFT as isize;
+                    }
+                    if on_bottom && on_right {
+                        return HTBOTTOMRIGHT as isize;
+                    }
+                    if on_left {
+                        return HTLEFT as isize;
+                    }
+                    if on_right {
+                        return HTRIGHT as isize;
+                    }
+                    if on_top {
+                        return HTTOP as isize;
+                    }
+                    if on_bottom {
+                        return HTBOTTOM as isize;
+                    }
+                }
+            }
+            WM_SIZE => {
+                if wparam == SIZE_MAXIMIZED {
+                    sync_maximized_to_ui(true);
+                } else if wparam == SIZE_RESTORED {
+                    sync_maximized_to_ui(false);
+                }
+            }
+            WM_EXITSIZEMOVE => {
+                reset_pointer_after_size_move();
+            }
+            WM_NCDESTROY => {
+                SUBCLASS_UI.with(|cell| {
+                    if let Ok(mut guard) = cell.try_borrow_mut() {
+                        *guard = None;
+                    }
+                });
+                if orig != 0 {
+                    SetWindowLongPtrW(hwnd, GWLP_WNDPROC, orig);
+                    ORIG_WNDPROC.store(0, Ordering::SeqCst);
+                    return CallWindowProcW(orig, hwnd, msg, wparam, lparam);
+                }
+            }
+            _ => {}
+        }
+
+        if orig != 0 {
+            CallWindowProcW(orig, hwnd, msg, wparam, lparam)
+        } else {
+            0
+        }
     }
 
     fn win32_hwnd(window: &Window) -> Option<isize> {
@@ -174,11 +382,34 @@ mod native_frame {
         }
     }
 
+    pub fn install_resize_subclass(main_window: &MainWindow) {
+        let window = main_window.window();
+        let scale = window.scale_factor().max(1.0);
+        SCALE_MILLI.store((scale * 1000.0).round() as u32, Ordering::Relaxed);
+        SUBCLASS_UI.with(|cell| {
+            if let Ok(mut guard) = cell.try_borrow_mut() {
+                *guard = Some(main_window.as_weak());
+            }
+        });
+        if ORIG_WNDPROC.load(Ordering::SeqCst) != 0 {
+            return;
+        }
+        let Some(hwnd) = win32_hwnd(window) else { return };
+        // SAFETY: Installing a transparent WndProc subclass on the live window handle owned by this thread.
+        unsafe {
+            let prev = SetWindowLongPtrW(hwnd, GWLP_WNDPROC, subclass_wndproc as usize as isize);
+            if prev != 0 {
+                ORIG_WNDPROC.store(prev, Ordering::SeqCst);
+            }
+        }
+    }
+
     pub fn start_nc_action(window: &Window, hit_test: usize) {
+        let scale = window.scale_factor().max(1.0);
+        SCALE_MILLI.store((scale * 1000.0).round() as u32, Ordering::Relaxed);
         let Some(hwnd) = win32_hwnd(window) else { return };
         // SAFETY: hwnd is a valid live Win32 window handle obtained from Slint.
         unsafe {
-            // Skip modal move/resize if the user already released the left mouse button.
             if GetAsyncKeyState(VK_LBUTTON) >= 0 {
                 return;
             }
@@ -191,8 +422,6 @@ mod native_frame {
             ReleaseCapture();
             SendMessageW(hwnd, WM_NCLBUTTONDOWN, hit_test, lparam);
         }
-        // Windows consumes WM_LBUTTONUP during the modal move/resize loop; reset Slint's
-        // pointer state immediately so tabs, buttons, and caption controls never get stuck.
         #[allow(deprecated)]
         let _ = window.try_dispatch_event(slint::platform::WindowEvent::PointerReleased {
             position: slint::LogicalPosition::new(-1.0, -1.0),
@@ -204,7 +433,6 @@ mod native_frame {
 
     pub fn minimize(window: &Window) {
         if let Some(hwnd) = win32_hwnd(window) {
-            // SAFETY: hwnd is a valid live Win32 window handle.
             unsafe {
                 ShowWindow(hwnd, SW_MINIMIZE);
             }
@@ -215,7 +443,6 @@ mod native_frame {
 
     pub fn is_maximized(window: &Window) -> bool {
         if let Some(hwnd) = win32_hwnd(window) {
-            // SAFETY: hwnd is a valid live Win32 window handle.
             unsafe { IsZoomed(hwnd) != 0 }
         } else {
             window.is_maximized()
@@ -224,7 +451,6 @@ mod native_frame {
 
     pub fn toggle_maximize(window: &Window) -> bool {
         if let Some(hwnd) = win32_hwnd(window) {
-            // SAFETY: hwnd is a valid live Win32 window handle.
             unsafe {
                 if IsZoomed(hwnd) != 0 {
                     ShowWindow(hwnd, SW_RESTORE);
@@ -243,10 +469,44 @@ mod native_frame {
 
     pub fn close(window: &Window) {
         if let Some(hwnd) = win32_hwnd(window) {
-            // SAFETY: hwnd is a valid live Win32 window handle.
             unsafe {
                 PostMessageW(hwnd, WM_CLOSE, 0, 0);
             }
+        }
+    }
+
+    pub fn copy_to_clipboard(text: &str) -> bool {
+        if text.is_empty() {
+            return false;
+        }
+        let utf16: Vec<u16> = text.encode_utf16().chain(std::iter::once(0)).collect();
+        let byte_len = utf16.len() * std::mem::size_of::<u16>();
+        // SAFETY: Allocates movable UTF-16 buffer and hands ownership to Windows clipboard on success.
+        unsafe {
+            let hmem = GlobalAlloc(GMEM_MOVEABLE, byte_len);
+            if hmem == 0 {
+                return false;
+            }
+            let ptr = GlobalLock(hmem) as *mut u16;
+            if ptr.is_null() {
+                GlobalFree(hmem);
+                return false;
+            }
+            std::ptr::copy_nonoverlapping(utf16.as_ptr(), ptr, utf16.len());
+            GlobalUnlock(hmem);
+
+            if OpenClipboard(0) == 0 {
+                GlobalFree(hmem);
+                return false;
+            }
+            EmptyClipboard();
+            let result = SetClipboardData(CF_UNICODETEXT, hmem);
+            CloseClipboard();
+            if result == 0 {
+                GlobalFree(hmem);
+                return false;
+            }
+            true
         }
     }
 }
@@ -254,6 +514,7 @@ mod native_frame {
 #[cfg(not(windows))]
 mod native_frame {
     use slint::Window;
+    use crate::MainWindow;
 
     pub const HTCAPTION: usize = 2;
     pub const HTLEFT: usize = 10;
@@ -264,6 +525,8 @@ mod native_frame {
     pub const HTBOTTOM: usize = 15;
     pub const HTBOTTOMLEFT: usize = 16;
     pub const HTBOTTOMRIGHT: usize = 17;
+
+    pub fn install_resize_subclass(_main_window: &MainWindow) {}
 
     pub fn start_nc_action(_window: &Window, _hit_test: usize) {}
 
@@ -282,6 +545,10 @@ mod native_frame {
     }
 
     pub fn close(_window: &Window) {}
+
+    pub fn copy_to_clipboard(_text: &str) -> bool {
+        false
+    }
 }
 
 fn trigger_inspection(
@@ -291,6 +558,7 @@ fn trigger_inspection(
     tab_id: i32,
     raw_url: String,
     push_history: bool,
+    hard_reload: bool,
 ) {
     let trimmed = raw_url.trim();
     if trimmed.is_empty() {
@@ -326,7 +594,7 @@ fn trigger_inspection(
     }
 
     tokio::spawn(async move {
-        let outcome = run_inspection(&registry, &normalized).await;
+        let outcome = run_inspection(&registry, &normalized, hard_reload).await;
         let _ = slint::invoke_from_event_loop(move || {
             let Ok(mut guard) = state.lock() else { return };
             let mut recent_to_record: Option<String> = None;
@@ -355,6 +623,9 @@ fn trigger_inspection(
             }
             if let Some(ui) = ui_weak.upgrade() {
                 sync_browser_ui(&ui, &registry, &guard);
+                if hard_reload {
+                    ui.set_status_summary("Hard reloaded (cache bypassed)".into());
+                }
             }
         });
     });
@@ -492,19 +763,49 @@ async fn main() -> Result<(), slint::PlatformError> {
         }
     });
 
-    // Inspect URL in active tab
+    // Inspect URL in active tab (same already-loaded URL opens Relative Popup Modal)
     let win_inspect = window.as_weak();
     let reg_inspect = Arc::clone(&registry);
     let state_inspect = Arc::clone(&browser_state);
     window.on_inspect_url(move |url| {
+        let typed = url.to_string();
+        let trimmed = typed.trim();
+        let already_loaded = state_inspect.lock().ok().and_then(|g| {
+            let tab = g.active_tab()?;
+            let report = tab.report.as_ref()?;
+            let norm = normalize_url(trimmed);
+            if !trimmed.is_empty()
+                && norm.trim_end_matches('/') == report.final_url.trim_end_matches('/')
+            {
+                Some(())
+            } else {
+                None
+            }
+        });
+        if already_loaded.is_some() {
+            if let Some(ui) = win_inspect.upgrade() {
+                ui.set_inspector_open(true);
+                if ui.get_inspect_layout().as_str() != "split" {
+                    ui.set_inspect_layout("floating".into());
+                }
+            }
+            return;
+        }
         let active_id = state_inspect.lock().map(|g| g.active_tab_id).unwrap_or(1);
+        if let Some(ui) = win_inspect.upgrade() {
+            if ui.get_inspect_layout().as_str() != "split" {
+                ui.set_inspector_open(false);
+                ui.set_inspect_layout("standard".into());
+            }
+        }
         trigger_inspection(
             win_inspect.clone(),
             Arc::clone(&reg_inspect),
             Arc::clone(&state_inspect),
             active_id,
-            url.to_string(),
+            typed,
             true,
+            false,
         );
     });
 
@@ -524,6 +825,32 @@ async fn main() -> Result<(), slint::PlatformError> {
                 tab_id,
                 url,
                 false,
+                false,
+            );
+        }
+    });
+
+    // Hard Reload active tab (bypass cache + clear cached preview image)
+    let win_hard_reload = window.as_weak();
+    let reg_hard_reload = Arc::clone(&registry);
+    let state_hard_reload = Arc::clone(&browser_state);
+    window.on_hard_reload_tab(move || {
+        if let Some(ui) = win_hard_reload.upgrade() {
+            ui.set_has_preview_image(false);
+            ui.set_preview_note("Bypassing cache and reloading...".into());
+        }
+        let target = state_hard_reload.lock().ok().and_then(|g| {
+            g.active_tab().map(|t| (t.id, t.url_input.clone()))
+        });
+        if let Some((tab_id, url)) = target {
+            trigger_inspection(
+                win_hard_reload.clone(),
+                Arc::clone(&reg_hard_reload),
+                Arc::clone(&state_hard_reload),
+                tab_id,
+                url,
+                false,
+                true,
             );
         }
     });
@@ -550,6 +877,7 @@ async fn main() -> Result<(), slint::PlatformError> {
                 tab_id,
                 url,
                 false,
+                false,
             );
         }
     });
@@ -575,6 +903,7 @@ async fn main() -> Result<(), slint::PlatformError> {
                 Arc::clone(&state_fwd),
                 tab_id,
                 url,
+                false,
                 false,
             );
         }
@@ -687,6 +1016,10 @@ async fn main() -> Result<(), slint::PlatformError> {
                             }
                             apply_cdp_snapshot(&ui, &snapshot);
                             ui.set_active_module("console".into());
+                            ui.set_inspector_open(true);
+                            if ui.get_inspect_layout().as_str() != "split" {
+                                ui.set_inspect_layout("floating".into());
+                            }
                         }
                         Err(err) => {
                             ui.set_cdp_status("".into());
@@ -719,7 +1052,51 @@ async fn main() -> Result<(), slint::PlatformError> {
     window.on_clear_console(move || {
         if let Some(ui) = win_clear_con.upgrade() {
             ui.set_console_items(ModelRc::new(VecModel::from(Vec::<DiagnosticItem>::new())));
+            ui.set_status_summary("Console cleared".into());
         }
+    });
+
+    // Copy any single row value/finding directly to Windows clipboard (zero extra crates)
+    let win_copy = window.as_weak();
+    window.on_copy_text(move |text| {
+        let ok = native_frame::copy_to_clipboard(text.as_str());
+        if let Some(ui) = win_copy.upgrade() {
+            ui.set_status_summary(if ok {
+                "Copied to clipboard".into()
+            } else {
+                "Nothing to copy".into()
+            });
+        }
+    });
+
+    // Copy all visible Console entries cleanly formatted
+    let win_copy_con = window.as_weak();
+    window.on_copy_console(move || {
+        let Some(ui) = win_copy_con.upgrade() else { return };
+        let items = ui.get_console_items();
+        let mut lines = Vec::with_capacity(items.row_count());
+        for i in 0..items.row_count() {
+            if let Some(entry) = items.row_data(i) {
+                let head = format!(
+                    "[{}] {} — {}",
+                    entry.severity.to_ascii_uppercase(),
+                    entry.code,
+                    entry.message
+                );
+                if entry.detail.is_empty() {
+                    lines.push(head);
+                } else {
+                    lines.push(format!("{}\n{}", head, entry.detail));
+                }
+            }
+        }
+        let joined = lines.join("\n\n");
+        let ok = native_frame::copy_to_clipboard(&joined);
+        ui.set_status_summary(if ok {
+            "Copied all console entries".into()
+        } else {
+            "Console is empty".into()
+        });
     });
 
     // Evaluate JS expression directly on attached local loopback CDP tab
@@ -782,19 +1159,16 @@ async fn main() -> Result<(), slint::PlatformError> {
         });
     });
 
-    // Custom frameless titlebar controls (smooth native Win32 drag, 8-edge resize & caption actions)
+    // Custom frameless titlebar controls (synchronous native Win32 drag & fallback resize + caption actions)
     let win_drag = window.as_weak();
     window.on_start_drag_window(move || {
-        let weak = win_drag.clone();
-        let _ = slint::invoke_from_event_loop(move || {
-            if let Some(ui) = weak.upgrade() {
-                let max = native_frame::is_maximized(ui.window());
-                ui.set_is_maximized(max);
-                if !max {
-                    native_frame::start_nc_action(ui.window(), native_frame::HTCAPTION);
-                }
+        if let Some(ui) = win_drag.upgrade() {
+            let max = native_frame::is_maximized(ui.window());
+            ui.set_is_maximized(max);
+            if !max {
+                native_frame::start_nc_action(ui.window(), native_frame::HTCAPTION);
             }
-        });
+        }
     });
 
     let win_resize = window.as_weak();
@@ -810,16 +1184,13 @@ async fn main() -> Result<(), slint::PlatformError> {
             "sw" => native_frame::HTBOTTOMLEFT,
             _ => return,
         };
-        let weak = win_resize.clone();
-        let _ = slint::invoke_from_event_loop(move || {
-            if let Some(ui) = weak.upgrade() {
-                let max = native_frame::is_maximized(ui.window());
-                ui.set_is_maximized(max);
-                if !max {
-                    native_frame::start_nc_action(ui.window(), hit);
-                }
+        if let Some(ui) = win_resize.upgrade() {
+            let max = native_frame::is_maximized(ui.window());
+            ui.set_is_maximized(max);
+            if !max {
+                native_frame::start_nc_action(ui.window(), hit);
             }
-        });
+        }
     });
 
     let win_min = window.as_weak();
@@ -927,6 +1298,10 @@ async fn main() -> Result<(), slint::PlatformError> {
                             }
                             apply_cdp_snapshot(&ui, &snapshot);
                             ui.set_active_module("console".into());
+                            ui.set_inspector_open(true);
+                            if ui.get_inspect_layout().as_str() != "split" {
+                                ui.set_inspect_layout("floating".into());
+                            }
                         }
                         Err(err) => {
                             ui.set_cdp_status("".into());
@@ -976,13 +1351,16 @@ async fn main() -> Result<(), slint::PlatformError> {
         });
     });
 
-    // Inspect Mode: Standard / Split Screen / Floating Mode
+    // Inspect Mode: Preview-First ("standard") / Split View ("split") / Relative Popup Modal ("floating")
     let win_layout = window.as_weak();
     window.on_set_inspect_layout(move |mode| {
         if let Some(ui) = win_layout.upgrade() {
             let next = mode.to_string();
             if next == "standard" {
                 ui.set_is_pick_mode(false);
+                ui.set_inspector_open(false);
+            } else {
+                ui.set_inspector_open(true);
             }
             ui.set_inspect_layout(next.into());
         }
@@ -994,13 +1372,13 @@ async fn main() -> Result<(), slint::PlatformError> {
         if let Some(ui) = win_pick.upgrade() {
             let next = !ui.get_is_pick_mode();
             ui.set_is_pick_mode(next);
-            if next && ui.get_inspect_layout().as_str() == "standard" && ui.get_has_report() {
-                ui.set_inspect_layout("split".into());
+            if next {
+                ui.set_preview_mode("dom".into());
             }
         }
     });
 
-    // Select an element node from Split/Float preview or Elements outline
+    // Select an element node from Preview DOM Map or Elements outline
     let win_sel_el = window.as_weak();
     window.on_select_element(move |idx, selector, detail| {
         if let Some(ui) = win_sel_el.upgrade() {
@@ -1009,6 +1387,10 @@ async fn main() -> Result<(), slint::PlatformError> {
             ui.set_selected_element_detail(detail);
             if idx >= 0 {
                 ui.set_active_module("elements".into());
+                ui.set_inspector_open(true);
+                if ui.get_inspect_layout().as_str() != "split" {
+                    ui.set_inspect_layout("floating".into());
+                }
             }
         }
     });
@@ -1053,6 +1435,10 @@ async fn main() -> Result<(), slint::PlatformError> {
                             ui.set_selected_element_detail(picked.value.clone().into());
                             ui.set_cdp_status(format!("Picked element: {}", picked.key).into());
                             ui.set_active_module("elements".into());
+                            ui.set_inspector_open(true);
+                            if ui.get_inspect_layout().as_str() != "split" {
+                                ui.set_inspect_layout("floating".into());
+                            }
                         }
                         Err(err) => {
                             ui.set_error_message(err.into());
@@ -1195,6 +1581,10 @@ async fn main() -> Result<(), slint::PlatformError> {
                             ui.set_selected_element_detail(picked.value.clone().into());
                             ui.set_preview_note(format!("Picked: {}", picked.key).into());
                             ui.set_active_module("elements".into());
+                            ui.set_inspector_open(true);
+                            if ui.get_inspect_layout().as_str() != "split" {
+                                ui.set_inspect_layout("floating".into());
+                            }
                         }
                         Err(err) => {
                             ui.set_preview_note(err.into());
@@ -1205,5 +1595,7 @@ async fn main() -> Result<(), slint::PlatformError> {
         });
     });
 
+    window.show()?;
+    native_frame::install_resize_subclass(&window);
     window.run()
 }

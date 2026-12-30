@@ -16,6 +16,7 @@ function getBadgeCount(id: string, report: InspectionReport | null): string | nu
 export interface SidebarProps {
   open: boolean;
   activeModuleId: string;
+  isHighlighted?: boolean;
   onSelectModule: (moduleId: string) => void;
   report: InspectionReport | null;
   onBrandClick?: () => void;
@@ -28,6 +29,7 @@ export interface SidebarProps {
 export function Sidebar({
   open,
   activeModuleId,
+  isHighlighted = true,
   onSelectModule,
   report,
   onBrandClick,
@@ -60,7 +62,7 @@ export function Sidebar({
             </div>
             <div className="flex flex-col gap-[1px]">
               {group.items.map((item) => {
-                const isActive = item.id === activeModuleId;
+                const isActive = isHighlighted && item.id === activeModuleId;
                 const badge = getBadgeCount(item.id, report);
                 return (
                   <button

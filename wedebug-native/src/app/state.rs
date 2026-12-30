@@ -1,11 +1,12 @@
-use slint::{ModelRc, SharedString, VecModel};
+use std::time::{SystemTime, UNIX_EPOCH};
+use slint::{ModelRc, VecModel};
 use crate::app::inspector::InspectionReport;
 use crate::core::cdp::CdpSnapshot;
 use crate::core::module::{AssetEntry, DiagnosticEntry, KeyValueEntry};
 use crate::registry::ModuleRegistry;
 use crate::{
     AssetRow, BrowserTabItem, DiagnosticItem, ElementNodeItem, KeyValueItem, MainWindow,
-    ModuleNavItem,
+    ModuleNavItem, RecentUrlItem,
 };
 
 #[derive(Clone)]
@@ -45,13 +46,108 @@ impl TabSession {
     }
 }
 
-const MAX_RECENT_URLS: usize = 6;
+const MAX_RECENT_URLS: usize = 8;
+
+#[derive(Clone, Debug)]
+pub struct RecentEntry {
+    pub url: String,
+    pub updated_at: u64,
+}
+
+pub fn now_unix_secs() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+/// Canonical deduplication key so `https://example.com`, `https://example.com/`,
+/// `HTTP://www.EXAMPLE.com:80/`, and `#hash` variants collapse into one entry.
+pub fn canonical_url_key(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return String::new();
+    }
+    let candidate = if trimmed.starts_with("http://") || trimmed.starts_with("https://") {
+        trimmed.to_string()
+    } else {
+        format!("https://{}", trimmed)
+    };
+    if let Ok(parsed) = url::Url::parse(&candidate) {
+        let host = parsed
+            .host_str()
+            .unwrap_or("")
+            .to_ascii_lowercase()
+            .trim_start_matches("www.")
+            .to_string();
+        let port = match (parsed.scheme(), parsed.port()) {
+            ("http", Some(80)) | ("https", Some(443)) | (_, None) => String::new(),
+            (_, Some(p)) => format!(":{}", p),
+        };
+        let path = parsed.path().trim_end_matches('/');
+        let query = parsed
+            .query()
+            .map(|q| format!("?{}", q))
+            .unwrap_or_default();
+        return format!("{}{}{}{}", host, port, path, query);
+    }
+    trimmed.trim_end_matches('/').to_ascii_lowercase()
+}
+
+pub fn dedup_recent_entries(entries: Vec<RecentEntry>) -> Vec<RecentEntry> {
+    let mut seen: Vec<String> = Vec::new();
+    let mut unique: Vec<RecentEntry> = Vec::new();
+    for entry in entries {
+        let trimmed = entry.url.trim().to_string();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let key = canonical_url_key(&trimmed);
+        if key.is_empty() {
+            continue;
+        }
+        if let Some(pos) = seen.iter().position(|k| k == &key) {
+            // Keep the most recently updated entry when duplicates exist
+            if entry.updated_at > unique[pos].updated_at {
+                unique[pos] = RecentEntry {
+                    url: normalize_url(&trimmed),
+                    updated_at: entry.updated_at,
+                };
+            }
+        } else {
+            seen.push(key);
+            unique.push(RecentEntry {
+                url: normalize_url(&trimmed),
+                updated_at: entry.updated_at,
+            });
+        }
+    }
+    unique.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
+    unique.truncate(MAX_RECENT_URLS);
+    unique
+}
+
+pub fn format_relative_time(updated_at: u64, now_secs: u64) -> String {
+    if updated_at == 0 || now_secs < updated_at {
+        return "Recent".to_string();
+    }
+    let diff = now_secs - updated_at;
+    if diff < 60 {
+        "Just now".to_string()
+    } else if diff < 3600 {
+        format!("{}m ago", diff / 60)
+    } else if diff < 86400 {
+        format!("{}h ago", diff / 3600)
+    } else {
+        format!("{}d ago", diff / 86400)
+    }
+}
 
 pub struct BrowserState {
     pub next_tab_id: i32,
     pub tabs: Vec<TabSession>,
     pub active_tab_id: i32,
-    pub recent_urls: Vec<String>,
+    pub recent_urls: Vec<RecentEntry>,
     pub active_cdp_ws_url: Option<String>,
 }
 
@@ -67,8 +163,20 @@ impl BrowserState {
     }
 
     pub fn record_recent(&mut self, url: String) {
-        self.recent_urls.retain(|u| !u.eq_ignore_ascii_case(&url));
-        self.recent_urls.insert(0, url);
+        let normalized = normalize_url(&url);
+        let key = canonical_url_key(&normalized);
+        if key.is_empty() {
+            return;
+        }
+        self.recent_urls
+            .retain(|entry| canonical_url_key(&entry.url) != key);
+        self.recent_urls.insert(
+            0,
+            RecentEntry {
+                url: normalized,
+                updated_at: now_unix_secs(),
+            },
+        );
         self.recent_urls.truncate(MAX_RECENT_URLS);
     }
 
@@ -152,10 +260,15 @@ pub fn sync_browser_ui(window: &MainWindow, registry: &ModuleRegistry, state: &B
         .collect();
     window.set_browser_tabs(ModelRc::new(VecModel::from(tab_models)));
 
-    let recent_models: Vec<SharedString> = state
+    let now_secs = now_unix_secs();
+    let recent_models: Vec<RecentUrlItem> = state
         .recent_urls
         .iter()
-        .map(|u| SharedString::from(u.as_str()))
+        .map(|entry| RecentUrlItem {
+            url: entry.url.clone().into(),
+            host: extract_host_label(&entry.url).into(),
+            updated: format_relative_time(entry.updated_at, now_secs).into(),
+        })
         .collect();
     window.set_recent_urls(ModelRc::new(VecModel::from(recent_models)));
 

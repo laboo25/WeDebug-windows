@@ -5,6 +5,36 @@ Every project update must add or update its corresponding entry in this file and
 
 ---
 
+## `0.16.8-beta` — Fixed Stuck Window Drag & Unresponsive Clicks/Input
+**Type:** Critical Bug Fix  
+**Release Files:** `WeDebug-v0.16.8-setup-x64.exe` · `WeDebug-v0.16.8-portable-x64.exe`
+
+### Fixed
+- **Stuck Pointer Grab Causing Whole-Window Drag (`wedebug-native/src/main.rs`)**:
+  - Calling `ReleaseCapture()`, `SendMessageW(WM_NCLBUTTONDOWN, ...)`, and `try_dispatch_event(PointerReleased)` **synchronously** inside Slint's `pointer-event(down)` callback (and inside `WM_EXITSIZEMOVE`) caused re-entrant input dispatch that left Slint's `mouse_grabber` stuck on the titlebar drag region — making clicks anywhere on buttons or the URL input drag the window instead.
+  - Added `native_frame::schedule_nc_action()` deferred via `slint::invoke_from_event_loop()` with an `IN_NC_ACTION` RAII re-entrancy guard and swapped-button support (`SM_SWAPBUTTON`). It now cleanly releases Slint's `TouchArea` pointer grab **before** Win32 enters `WM_NCLBUTTONDOWN`, and defers `WM_EXITSIZEMOVE` pointer resets outside `WndProc`.
+- **Reusable `WindowDragArea` With `3px` Drag Threshold (`wedebug-native/ui/components/reusable.slint`, `ui/main.slint`)**:
+  - Replaced all 3 raw `pointer-event(down)` titlebar `TouchArea` blocks with a single reusable `WindowDragArea` component that only initiates window dragging after moving `> 3px` while pressed, preventing accidental drags on simple clicks and double-click maximize.
+- **Version Sync**: Bumped version **`0.16.8-beta`** across all active files and EXE filenames.
+
+---
+
+## `0.16.7-beta` — Clean Home Page & Deduplicated Recent URLs
+**Type:** UX Fix / Persistence  
+**Release Files:** `WeDebug-v0.16.7-setup-x64.exe` · `WeDebug-v0.16.7-portable-x64.exe`
+
+### Changed & Added
+- **Clean Home Page Without Tools (`wedebug-native/ui/main.slint`, `src/App.tsx`)**:
+  - Added `is-home-view` guard to hide the **Floating Bottom Dock**, **Sidebar**, and Home `Remote Mobile` tool button while on the start/home screen so only the brand header, sample URL links, and **Recent URLs** appear.
+  - Tools automatically appear again once a website URL is loaded (or when opening a tool view).
+- **Deduplicated, Updated & Persisted Recent URLs (`wedebug-native/src/app/state.rs`, `src/main.rs`, `ui/styles/global.slint`, `src/App.tsx`)**:
+  - Added canonical URL key deduplication (ignoring `www.`, trailing slashes, default `:80`/`:443` ports, uppercase host, and `#hash` fragments) so revisiting a URL updates the existing entry and moves it to the top with a live relative timestamp (`Just now`, `2m ago`, etc.) instead of creating duplicates.
+  - Migrated and deduplicated legacy entries automatically on load and added persistent native storage (`recent-urls.cfg`) alongside simulator `localStorage`.
+  - Bumped limit to `8` recent URLs and updated the bottom Home section title to **Recent URLs**.
+- **Version Sync**: Bumped version **`0.16.7-beta`** across all active files and EXE filenames.
+
+---
+
 ## `0.16.6-beta` — macOS Style System Colors & Centralized Token Architecture
 **Type:** Design System / UI Polish  
 **Release Files:** `WeDebug-v0.16.6-setup-x64.exe` · `WeDebug-v0.16.6-portable-x64.exe`

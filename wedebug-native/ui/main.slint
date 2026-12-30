@@ -8,6 +8,7 @@ import {
     AssetRow,
     CdpTargetItem,
     ElementNodeItem,
+    RecentUrlItem,
 } from "styles/global.slint";
 import { RemixIcons } from "styles/icons.slint";
 import {
@@ -26,6 +27,7 @@ import {
     KeyValueRow,
     DiagnosticRow,
     ConsoleLineRow,
+    WindowDragArea,
 } from "components/reusable.slint";
 
 export {
@@ -37,10 +39,11 @@ export {
     AssetRow,
     CdpTargetItem,
     ElementNodeItem,
+    RecentUrlItem,
 }
 
 export component MainWindow inherits Window {
-    title: "WeDebug — Website Debugger (v0.16.6-beta)";
+    title: "WeDebug — Website Debugger (v0.16.8-beta)";
     icon: @image-url("../assets/app-icon.svg");
     no-frame: true;
     min-width: 720px;
@@ -50,7 +53,8 @@ export component MainWindow inherits Window {
     background: Theme.bg-canvas;
 
     property <bool> is-compact: root.width < Theme.bp-compact;
-    property <bool> show-sidebar: root.nav-mode == "sidebar" && root.sidebar-open && !is-compact;
+    property <bool> is-home-view: !root.has-report && !root.is-loading && root.active-module != "remote";
+    property <bool> show-sidebar: !root.is-home-view && root.nav-mode == "sidebar" && root.sidebar-open && !is-compact;
     property <bool> show-header-brand: root.nav-mode == "dock" || !root.show-sidebar;
     property <length> side-offset: root.show-sidebar ? (Theme.sidebar-width + 1px) : 0px;
     property <length> header-height: Theme.titlebar-height + Theme.toolbar-height + 1px;
@@ -104,7 +108,7 @@ export component MainWindow inherits Window {
     }
 
     // Version, layout & active debugger tab state bridged from Rust
-    in property <string> app-version: "0.16.6-beta";
+    in property <string> app-version: "0.16.8-beta";
     in-out property <string> nav-mode: "dock";
     in-out property <bool> settings-open: false;
     in-out property <bool> reload-menu-open: false;
@@ -116,7 +120,7 @@ export component MainWindow inherits Window {
     in-out property <length> dock-offset-y: 0px;
     in-out property <bool> is-maximized: false;
     in property <[BrowserTabItem]> browser-tabs: [];
-    in property <[string]> recent-urls: [];
+    in property <[RecentUrlItem]> recent-urls: [];
     in property <bool> can-go-back: false;
     in property <bool> can-go-forward: false;
     in property <bool> is-secure: false;
@@ -262,13 +266,9 @@ export component MainWindow inherits Window {
                         vertical-stretch: 0;
                         background: transparent;
 
-                        TouchArea {
-                            pointer-event(event) => {
-                                if (event.button == PointerEventButton.left && event.kind == PointerEventKind.down) {
-                                    root.start-drag-window();
-                                }
-                            }
-                            double-clicked => { root.toggle-maximize(); }
+                        WindowDragArea {
+                            drag-requested => { root.start-drag-window(); }
+                            maximize-requested => { root.toggle-maximize(); }
                         }
 
                         HorizontalLayout {
@@ -457,13 +457,9 @@ export component MainWindow inherits Window {
                                     height: Theme.titlebar-height;
                                     background: transparent;
 
-                                    TouchArea {
-                                        pointer-event(event) => {
-                                            if (event.button == PointerEventButton.left && event.kind == PointerEventKind.down) {
-                                                root.start-drag-window();
-                                            }
-                                        }
-                                        double-clicked => { root.toggle-maximize(); }
+                                    WindowDragArea {
+                                        drag-requested => { root.start-drag-window(); }
+                                        maximize-requested => { root.toggle-maximize(); }
                                     }
 
                                     HorizontalLayout {
@@ -548,13 +544,9 @@ export component MainWindow inherits Window {
                                     height: Theme.titlebar-height;
                                     background: transparent;
 
-                                    TouchArea {
-                                        pointer-event(event) => {
-                                            if (event.button == PointerEventButton.left && event.kind == PointerEventKind.down) {
-                                                root.start-drag-window();
-                                            }
-                                        }
-                                        double-clicked => { root.toggle-maximize(); }
+                                    WindowDragArea {
+                                        drag-requested => { root.start-drag-window(); }
+                                        maximize-requested => { root.toggle-maximize(); }
                                     }
                                 }
 
@@ -1729,8 +1721,8 @@ export component MainWindow inherits Window {
                             }
                         }
 
-                        // Spec Section 5.5 — Centered Welcome Screen
-                        if !root.has-report && !root.is-loading && root.active-module != "remote": VerticalLayout {
+                        // Spec Section 5.5 — Centered Home Screen (no tools, recent used URLs at bottom)
+                        if root.is-home-view: VerticalLayout {
                             vertical-stretch: 1;
                             alignment: center;
                             spacing: 14px;
@@ -1755,7 +1747,7 @@ export component MainWindow inherits Window {
                                     color: Theme.text-primary;
                                 }
                                 Text {
-                                    text: "Inspect any website, API, or USB-connected mobile app WebView.";
+                                    text: "Enter a website URL above to preview and inspect.";
                                     horizontal-alignment: center;
                                     font-family: Theme.font-sans;
                                     font-size: 14px;
@@ -1765,35 +1757,26 @@ export component MainWindow inherits Window {
                                 }
                             }
 
-                            // Action Buttons (height 34px, radius 8px, gap 8px)
+                            // Sample URL Quick Links (no tools on home screen)
                             HorizontalLayout {
                                 alignment: center;
                                 spacing: 8px;
                                 padding-top: 6px;
 
                                 ActionButton {
-                                    label: "Remote Mobile";
-                                    height: 34px;
-                                    min-width: 124px;
-                                    corner-radius: Theme.radius-lg;
-                                    primary: true;
-                                    clicked => {
-                                        root.active-module = "remote";
-                                        root.select-module("remote");
-                                    }
-                                }
-                                ActionButton {
                                     label: "example.com";
-                                    height: 34px;
+                                    height: 32px;
                                     min-width: 112px;
                                     corner-radius: Theme.radius-lg;
+                                    raised: true;
                                     clicked => { root.inspect-url("https://example.com"); }
                                 }
                                 ActionButton {
                                     label: "rust-lang.org";
-                                    height: 34px;
+                                    height: 32px;
                                     min-width: 116px;
                                     corner-radius: Theme.radius-lg;
+                                    raised: true;
                                     clicked => { root.inspect-url("https://rust-lang.org"); }
                                 }
                             }
@@ -1806,45 +1789,55 @@ export component MainWindow inherits Window {
                                 color: Theme.text-muted;
                             }
 
-                            // Subtle Recent Inspections List
+                            // Recent Used URLs (deduplicated & updated on revisit)
                             if root.recent-urls.length > 0: HorizontalLayout {
                                 alignment: center;
-                                padding-top: 8px;
+                                padding-top: 10px;
 
                                 VerticalLayout {
-                                    width: min(440px, root.content-width - 48px);
+                                    width: min(480px, root.content-width - 48px);
                                     spacing: 4px;
 
+                                    Rectangle {
+                                        height: 1px;
+                                        background: Theme.border-line;
+                                    }
+
                                     HorizontalLayout {
+                                        padding-top: 8px;
                                         alignment: space-between;
                                         Text {
-                                            text: "Recent inspections";
+                                            text: "Recent URLs";
                                             font-family: Theme.font-sans;
                                             font-size: Theme.font-xs;
                                             font-weight: 600;
                                             color: Theme.text-muted;
                                             vertical-alignment: center;
                                         }
-                                        ActionButton {
-                                            label: "Clear";
-                                            height: 22px;
-                                            min-width: 48px;
-                                            clicked => { root.clear-history(); }
+                                        VerticalLayout {
+                                            horizontal-stretch: 0;
+                                            alignment: center;
+                                            ActionButton {
+                                                label: "Clear";
+                                                height: 22px;
+                                                min-width: 48px;
+                                                clicked => { root.clear-history(); }
+                                            }
                                         }
                                     }
 
                                     for recent in root.recent-urls: Rectangle {
-                                        height: 32px;
+                                        height: 34px;
                                         border-radius: Theme.radius-md;
                                         background: recent-touch.has-hover ? Theme.bg-fill : transparent;
 
                                         HorizontalLayout {
                                             padding-left: 10px;
                                             padding-right: 10px;
-                                            spacing: 8px;
+                                            spacing: 10px;
 
                                             Text {
-                                                text: recent;
+                                                text: recent.url;
                                                 font-family: Theme.font-mono;
                                                 font-size: Theme.font-sm;
                                                 color: Theme.text-primary;
@@ -1853,12 +1846,22 @@ export component MainWindow inherits Window {
                                                 overflow: elide;
                                             }
 
+                                            Text {
+                                                text: recent.updated;
+                                                font-family: Theme.font-sans;
+                                                font-size: Theme.font-xs;
+                                                color: Theme.text-muted;
+                                                vertical-alignment: center;
+                                                horizontal-stretch: 0;
+                                            }
+
                                             VerticalLayout {
                                                 alignment: center;
+                                                horizontal-stretch: 0;
                                                 RemixIcon {
                                                     icon-commands: RemixIcons.arrow-right;
-                                                    icon-size: 14px;
-                                                    tint: Theme.text-muted;
+                                                    icon-size: 13px;
+                                                    tint: recent-touch.has-hover ? Theme.text-primary : Theme.text-muted;
                                                 }
                                             }
                                         }
@@ -1869,7 +1872,7 @@ export component MainWindow inherits Window {
                                             width: 100%;
                                             height: 100%;
                                             mouse-cursor: pointer;
-                                            clicked => { root.inspect-url(recent); }
+                                            clicked => { root.inspect-url(recent.url); }
                                         }
                                     }
                                 }
@@ -2726,8 +2729,8 @@ export component MainWindow inherits Window {
             }
         }
 
-        // Floating Bottom Dock (Spec Section 5.1 — single shadow, draggable, minimizable, tooltips)
-        if root.nav-mode == "dock" && !root.is-split-active: Rectangle {
+        // Floating Bottom Dock (hidden on Home page; shown once a website or tool is open)
+        if root.nav-mode == "dock" && !root.is-split-active && !root.is-home-view: Rectangle {
             x: max(
                 root.side-offset + 8px,
                 min(

@@ -854,3 +854,36 @@ export component ConsoleLineRow inherits Rectangle {
     }
 }
 
+// Reusable frameless titlebar drag region: triggers OS move only after 3px drag
+// so simple clicks and double-click maximize never hijack pointer capture.
+export component WindowDragArea inherits TouchArea {
+    callback drag-requested();
+    callback maximize-requested();
+
+    property <bool> drag-started: false;
+
+    pointer-event(event) => {
+        if (event.kind == PointerEventKind.down || event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) {
+            self.drag-started = false;
+        }
+    }
+
+    moved => {
+        if (self.pressed && !self.drag-started) {
+            if ((self.mouse-x - self.pressed-x) > 3px
+                || (self.pressed-x - self.mouse-x) > 3px
+                || (self.mouse-y - self.pressed-y) > 3px
+                || (self.pressed-y - self.mouse-y) > 3px) {
+                self.drag-started = true;
+                root.drag-requested();
+            }
+        }
+    }
+
+    double-clicked => {
+        self.drag-started = false;
+        root.maximize-requested();
+    }
+}
+
+

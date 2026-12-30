@@ -12,7 +12,70 @@ import { APP_INFO } from './core/version';
 import { moduleRegistry } from './registry/moduleRegistry';
 import { findNavEntry, type NavLayoutMode } from './registry/navGroups';
 
-const MAX_RECENT_URLS = 6;
+const MAX_RECENT_URLS = 8;
+
+interface RecentUrlEntry {
+  url: string;
+  updatedAt: number;
+}
+
+function canonicalUrlKey(rawUrl: string): string {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return '';
+  try {
+    const withProto = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+    const parsed = new URL(withProto);
+    const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
+    const defaultPort =
+      (parsed.protocol === 'http:' && parsed.port === '80') ||
+      (parsed.protocol === 'https:' && parsed.port === '443');
+    const port = !parsed.port || defaultPort ? '' : `:${parsed.port}`;
+    const path = parsed.pathname.replace(/\/+$/, '');
+    return `${host}${port}${path}${parsed.search}`.toLowerCase();
+  } catch {
+    return trimmed.replace(/\/+$/, '').toLowerCase();
+  }
+}
+
+function normalizeRecentUrl(rawUrl: string): string {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return '';
+  return /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+}
+
+function dedupRecentEntries(raw: unknown): RecentUrlEntry[] {
+  if (!Array.isArray(raw)) return [];
+  const map = new Map<string, RecentUrlEntry>();
+  for (const item of raw) {
+    let url = '';
+    let updatedAt = 0;
+    if (typeof item === 'string') {
+      url = normalizeRecentUrl(item);
+    } else if (item && typeof item === 'object' && typeof (item as { url?: unknown }).url === 'string') {
+      url = normalizeRecentUrl((item as { url: string }).url);
+      const rawTs = (item as { updatedAt?: unknown }).updatedAt;
+      updatedAt = typeof rawTs === 'number' && Number.isFinite(rawTs) ? rawTs : 0;
+    }
+    const key = canonicalUrlKey(url);
+    if (!key) continue;
+    const prev = map.get(key);
+    if (!prev || updatedAt > prev.updatedAt) {
+      map.set(key, { url, updatedAt });
+    }
+  }
+  return Array.from(map.values())
+    .sort((a, b) => b.updatedAt - a.updatedAt)
+    .slice(0, MAX_RECENT_URLS);
+}
+
+function formatRelativeTime(updatedAt: number): string {
+  if (!updatedAt) return 'Recent';
+  const diffSec = Math.floor((Date.now() - updatedAt) / 1000);
+  if (diffSec < 60) return 'Just now';
+  if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
+  if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h ago`;
+  return `${Math.floor(diffSec / 86400)}d ago`;
+}
 
 function extractHostLabel(rawUrl: string): string {
   const trimmed = rawUrl.trim();
@@ -76,12 +139,11 @@ export default function App() {
   const mainAreaRef = useRef<HTMLDivElement | null>(null);
   const [accent, setAccent] = useState<string>(() => localStorage.getItem('wd-accent') || 'cobalt');
   const [cdpPort, setCdpPort] = useState<string>('9222');
-  const [recentUrls, setRecentUrls] = useState<string[]>(() => {
+  const [recentUrls, setRecentUrls] = useState<RecentUrlEntry[]>(() => {
     try {
       const saved = localStorage.getItem('wd-history');
       if (saved) {
-        const parsed = JSON.parse(saved) as string[];
-        if (Array.isArray(parsed)) return parsed.slice(0, MAX_RECENT_URLS);
+        return dedupRecentEntries(JSON.parse(saved));
       }
     } catch {
       // Ignore malformed localStorage
@@ -211,8 +273,15 @@ export default function App() {
   }, [showToast]);
 
   const recordRecentUrl = useCallback((url: string) => {
+    const normalized = normalizeRecentUrl(url);
+    const key = canonicalUrlKey(normalized);
+    if (!key) return;
+    const now = Date.now();
     setRecentUrls((prev) =>
-      [url, ...prev.filter((item) => item.toLowerCase() !== url.toLowerCase())].slice(0, MAX_RECENT_URLS),
+      [
+        { url: normalized, updatedAt: now },
+        ...prev.filter((item) => canonicalUrlKey(item.url) !== key),
+      ].slice(0, MAX_RECENT_URLS),
     );
   }, []);
 
@@ -595,24 +664,21 @@ export default function App() {
               WeDebug
             </h1>
             <p className="text-[14px] font-normal text-[var(--muted)]">
-              Inspect any website, API, or USB-connected mobile app WebView.
+              Enter a website URL above to preview and inspect.
             </p>
           </div>
 
           <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
-            <Button variant="primary" size="md" onClick={() => selectModule('remote')}>
-              Remote Mobile
-            </Button>
             <Button
-              variant="secondary"
-              size="md"
+              variant="raised"
+              size="sm"
               onClick={() => void inspectUrlInTab(activeTab.id, 'https://example.com', true)}
             >
               example.com
             </Button>
             <Button
-              variant="secondary"
-              size="md"
+              variant="raised"
+              size="sm"
               onClick={() => void inspectUrlInTab(activeTab.id, 'https://rust-lang.org', true)}
             >
               rust-lang.org
@@ -624,10 +690,10 @@ export default function App() {
           </div>
 
           {recentUrls.length > 0 && (
-            <div className="mt-4 w-full max-w-[440px] border-t border-[var(--line)] pt-4 text-left">
+            <div className="mt-4 w-full max-w-[480px] border-t border-[var(--line)] pt-4 text-left">
               <div className="mb-1.5 flex items-center justify-between px-2">
                 <span className="text-[11px] font-semibold text-[var(--muted)]">
-                  Recent inspections
+                  Recent URLs
                 </span>
                 <button
                   type="button"
@@ -638,17 +704,20 @@ export default function App() {
                 </button>
               </div>
               <div className="flex flex-col gap-0.5">
-                {recentUrls.map((url) => (
+                {recentUrls.map((entry) => (
                   <button
-                    key={url}
+                    key={canonicalUrlKey(entry.url)}
                     type="button"
-                    onClick={() => void inspectUrlInTab(activeTab.id, url, true)}
-                    className="wd-focus flex w-full items-center justify-between gap-3 rounded-[7px] px-2 py-1.5 text-left transition-colors hover:bg-[var(--fill)]"
+                    onClick={() => void inspectUrlInTab(activeTab.id, entry.url, true)}
+                    className="wd-focus flex w-full items-center justify-between gap-3 rounded-[7px] px-2.5 py-1.5 text-left transition-colors hover:bg-[var(--fill)]"
                   >
-                    <span className="wd-mono min-w-0 truncate text-[12px] text-[var(--text)]">
-                      {url}
+                    <span className="wd-mono min-w-0 flex-1 truncate text-[12px] text-[var(--text)]">
+                      {entry.url}
                     </span>
-                    <Icon name="arrow-right" size="sm" className="text-[var(--muted)]" />
+                    <span className="shrink-0 text-[11px] text-[var(--muted)]">
+                      {formatRelativeTime(entry.updatedAt)}
+                    </span>
+                    <Icon name="arrow-right" size="sm" className="shrink-0 text-[var(--muted)]" />
                   </button>
                 ))}
               </div>
@@ -663,7 +732,7 @@ export default function App() {
 
   return (
     <div className="flex h-screen overflow-hidden bg-[var(--bg)] text-[var(--text)]">
-      {navMode === 'sidebar' && (
+      {navMode === 'sidebar' && !showStartView && (
         <Sidebar
           open={sidebarOpen}
           activeModuleId={activeModule.id}
@@ -721,13 +790,13 @@ export default function App() {
           <div ref={mainAreaRef} className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
             <main
               className={`min-h-0 min-w-0 flex-1 overflow-y-auto bg-[var(--bg)] px-6 pt-6 ${
-                navMode === 'dock' ? 'pb-[88px]' : 'pb-6'
+                navMode === 'dock' && !showStartView ? 'pb-[88px]' : 'pb-6'
               } ${showStartView ? 'flex items-center justify-center' : ''}`}
             >
               <div className="mx-auto w-full max-w-[1040px]">{inspectorBody}</div>
             </main>
 
-            {navMode === 'dock' && (
+            {navMode === 'dock' && !showStartView && (
               <FloatingDock
                 activeModuleId={activeModule.id}
                 isHighlighted={navHighlighted}

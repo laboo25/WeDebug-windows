@@ -10,8 +10,8 @@ use slint::{ComponentHandle, Image, Model, ModelRc, Rgba8Pixel, SharedPixelBuffe
 
 use app::inspector::run_inspection;
 use app::state::{
-    apply_cdp_snapshot, extract_host_label, normalize_url, sync_browser_ui, BrowserState,
-    TabSession,
+    apply_cdp_snapshot, dedup_recent_entries, extract_host_label, normalize_url, sync_browser_ui,
+    BrowserState, RecentEntry, TabSession,
 };
 use core::cdp;
 use core::version;
@@ -26,6 +26,53 @@ fn ui_prefs_path() -> std::path::PathBuf {
         .map(std::path::PathBuf::from)
         .unwrap_or_else(|| std::path::PathBuf::from("."));
     base.join("WeDebug").join("ui-prefs.cfg")
+}
+
+fn recent_urls_path() -> std::path::PathBuf {
+    let base = std::env::var_os("LOCALAPPDATA")
+        .or_else(|| std::env::var_os("HOME"))
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| std::path::PathBuf::from("."));
+    base.join("WeDebug").join("recent-urls.cfg")
+}
+
+fn load_recent_urls() -> Vec<RecentEntry> {
+    let Ok(raw) = std::fs::read_to_string(recent_urls_path()) else {
+        return Vec::new();
+    };
+    let mut parsed = Vec::new();
+    for line in raw.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        if let Some((url, ts)) = trimmed.split_once('\t') {
+            let updated_at = ts.trim().parse::<u64>().unwrap_or(0);
+            parsed.push(RecentEntry {
+                url: url.trim().to_string(),
+                updated_at,
+            });
+        } else {
+            parsed.push(RecentEntry {
+                url: trimmed.to_string(),
+                updated_at: 0,
+            });
+        }
+    }
+    dedup_recent_entries(parsed)
+}
+
+fn save_recent_urls(entries: &[RecentEntry]) {
+    let path = recent_urls_path();
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let body = entries
+        .iter()
+        .map(|entry| format!("{}\t{}", entry.url, entry.updated_at))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let _ = std::fs::write(path, body);
 }
 
 #[derive(Clone, Debug)]
@@ -139,7 +186,7 @@ fn save_current_ui_prefs(ui: &MainWindow) {
 #[cfg(windows)]
 mod native_frame {
     use std::cell::RefCell;
-    use std::sync::atomic::{AtomicIsize, AtomicU32, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, Ordering};
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
     use slint::{ComponentHandle, Weak, Window};
     use crate::MainWindow;
@@ -155,6 +202,8 @@ mod native_frame {
     const SW_MINIMIZE: i32 = 6;
     const SW_RESTORE: i32 = 9;
     const VK_LBUTTON: i32 = 0x01;
+    const VK_RBUTTON: i32 = 0x02;
+    const SM_SWAPBUTTON: i32 = 23;
     const GWLP_WNDPROC: i32 = -4;
     const SIZE_MAXIMIZED: usize = 2;
     const SIZE_RESTORED: usize = 0;
@@ -177,8 +226,16 @@ mod native_frame {
 
     static ORIG_WNDPROC: AtomicIsize = AtomicIsize::new(0);
     static SCALE_MILLI: AtomicU32 = AtomicU32::new(1000);
+    static IN_NC_ACTION: AtomicBool = AtomicBool::new(false);
     thread_local! {
         static SUBCLASS_UI: RefCell<Option<Weak<MainWindow>>> = const { RefCell::new(None) };
+    }
+
+    struct NcActionGuard;
+    impl Drop for NcActionGuard {
+        fn drop(&mut self) {
+            IN_NC_ACTION.store(false, Ordering::SeqCst);
+        }
     }
 
     #[repr(C)]
@@ -221,6 +278,7 @@ mod native_frame {
         fn IsZoomed(hwnd: isize) -> i32;
         fn GetCursorPos(point: *mut Point) -> i32;
         fn GetAsyncKeyState(vkey: i32) -> i16;
+        fn GetSystemMetrics(index: i32) -> i32;
         fn GetWindowRect(hwnd: isize, rect: *mut Rect) -> i32;
         fn MonitorFromWindow(hwnd: isize, flags: u32) -> isize;
         fn GetMonitorInfoW(hmonitor: isize, info: *mut MonitorInfo) -> i32;
@@ -262,23 +320,40 @@ mod native_frame {
         });
     }
 
-    fn reset_pointer_after_size_move() {
-        SUBCLASS_UI.with(|cell| {
-            let Ok(guard) = cell.try_borrow() else { return };
-            if let Some(ui) = guard.as_ref().and_then(|w| w.upgrade()) {
-                #[allow(deprecated)]
-                let _ = ui.window().try_dispatch_event(
-                    slint::platform::WindowEvent::PointerReleased {
-                        position: slint::LogicalPosition::new(-1.0, -1.0),
-                        button: slint::platform::PointerEventButton::Left,
-                    },
-                );
-                #[allow(deprecated)]
-                let _ = ui.window().try_dispatch_event(
-                    slint::platform::WindowEvent::PointerExited,
-                );
-            }
+    fn dispatch_pointer_reset(window: &Window) {
+        #[allow(deprecated)]
+        let _ = window.try_dispatch_event(slint::platform::WindowEvent::PointerReleased {
+            position: slint::LogicalPosition::new(-1.0, -1.0),
+            button: slint::platform::PointerEventButton::Left,
         });
+        #[allow(deprecated)]
+        let _ = window.try_dispatch_event(slint::platform::WindowEvent::PointerExited);
+    }
+
+    fn reset_pointer_after_size_move() {
+        let weak = SUBCLASS_UI.with(|cell| {
+            cell.try_borrow().ok().and_then(|guard| guard.clone())
+        });
+        if let Some(ui_weak) = weak {
+            // Defer outside WndProc so Slint never processes a re-entrant pointer event.
+            let _ = slint::invoke_from_event_loop(move || {
+                if let Some(ui) = ui_weak.upgrade() {
+                    dispatch_pointer_reset(ui.window());
+                }
+            });
+        }
+    }
+
+    fn is_primary_button_down() -> bool {
+        // SAFETY: Win32 input state query with no pointer aliasing.
+        unsafe {
+            let vkey = if GetSystemMetrics(SM_SWAPBUTTON) != 0 {
+                VK_RBUTTON
+            } else {
+                VK_LBUTTON
+            };
+            ((GetAsyncKeyState(vkey) as u16) & 0x8000) != 0
+        }
     }
 
     unsafe extern "system" fn subclass_wndproc(
@@ -414,31 +489,45 @@ mod native_frame {
         }
     }
 
-    pub fn start_nc_action(window: &Window, hit_test: usize) {
-        let scale = window.scale_factor().max(1.0);
-        SCALE_MILLI.store((scale * 1000.0).round() as u32, Ordering::Relaxed);
-        let Some(hwnd) = win32_hwnd(window) else { return };
-        // SAFETY: hwnd is a valid live Win32 window handle obtained from Slint.
-        unsafe {
-            if GetAsyncKeyState(VK_LBUTTON) >= 0 {
+    pub fn schedule_nc_action(ui_weak: &Weak<MainWindow>, hit_test: usize) {
+        let weak = ui_weak.clone();
+        // Run outside Slint's pointer-event callback so mouse_grabber can be cleanly released
+        // before Win32 steals capture inside WM_NCLBUTTONDOWN.
+        let _ = slint::invoke_from_event_loop(move || {
+            if IN_NC_ACTION.swap(true, Ordering::SeqCst) {
                 return;
             }
-            let mut pt = Point { x: 0, y: 0 };
-            let lparam = if GetCursorPos(&mut pt) != 0 {
-                ((pt.y as i16 as u16 as isize) << 16) | (pt.x as i16 as u16 as isize)
-            } else {
-                0
-            };
-            ReleaseCapture();
-            SendMessageW(hwnd, WM_NCLBUTTONDOWN, hit_test, lparam);
-        }
-        #[allow(deprecated)]
-        let _ = window.try_dispatch_event(slint::platform::WindowEvent::PointerReleased {
-            position: slint::LogicalPosition::new(-1.0, -1.0),
-            button: slint::platform::PointerEventButton::Left,
+            let _guard = NcActionGuard;
+            let Some(ui) = weak.upgrade() else { return };
+            let window = ui.window();
+            let max = is_maximized(window);
+            ui.set_is_maximized(max);
+            if max {
+                return;
+            }
+            let scale = window.scale_factor().max(1.0);
+            SCALE_MILLI.store((scale * 1000.0).round() as u32, Ordering::Relaxed);
+
+            // Always clear Slint's active TouchArea grab FIRST before Win32 enters modal drag/resize.
+            dispatch_pointer_reset(window);
+
+            if !is_primary_button_down() {
+                return;
+            }
+            let Some(hwnd) = win32_hwnd(window) else { return };
+            // SAFETY: hwnd is a valid live Win32 window handle obtained from Slint.
+            unsafe {
+                let mut pt = Point { x: 0, y: 0 };
+                let lparam = if GetCursorPos(&mut pt) != 0 {
+                    ((pt.y as i16 as u16 as isize) << 16) | (pt.x as i16 as u16 as isize)
+                } else {
+                    0
+                };
+                ReleaseCapture();
+                SendMessageW(hwnd, WM_NCLBUTTONDOWN, hit_test, lparam);
+            }
+            dispatch_pointer_reset(window);
         });
-        #[allow(deprecated)]
-        let _ = window.try_dispatch_event(slint::platform::WindowEvent::PointerExited);
     }
 
     pub fn minimize(window: &Window) {
@@ -538,7 +627,7 @@ mod native_frame {
 
     pub fn install_resize_subclass(_main_window: &MainWindow) {}
 
-    pub fn start_nc_action(_window: &Window, _hit_test: usize) {}
+    pub fn schedule_nc_action(_ui_weak: &slint::Weak<MainWindow>, _hit_test: usize) {}
 
     pub fn minimize(window: &Window) {
         window.set_minimized(true);
@@ -634,6 +723,7 @@ fn trigger_inspection(
             let preview_url = recent_to_record.clone();
             if let Some(url) = recent_to_record {
                 guard.record_recent(url);
+                save_recent_urls(&guard.recent_urls);
             }
             let cdp_attached = cdp_ws.is_some();
             if let Some(ui) = ui_weak.upgrade() {
@@ -774,7 +864,9 @@ async fn main() -> Result<(), slint::PlatformError> {
     let mut reg = ModuleRegistry::new();
     register_default_modules(&mut reg);
     let registry = Arc::new(reg);
-    let browser_state = Arc::new(Mutex::new(BrowserState::new()));
+    let mut initial_state = BrowserState::new();
+    initial_state.recent_urls = load_recent_urls();
+    let browser_state = Arc::new(Mutex::new(initial_state));
 
     let window = MainWindow::new()?;
     let init_prefs = load_ui_prefs();
@@ -885,6 +977,7 @@ async fn main() -> Result<(), slint::PlatformError> {
     window.on_clear_history(move || {
         if let Ok(mut guard) = state_clear_hist.lock() {
             guard.recent_urls.clear();
+            save_recent_urls(&guard.recent_urls);
             if let Some(ui) = win_clear_hist.upgrade() {
                 sync_browser_ui(&ui, &reg_clear_hist, &guard);
             }
@@ -1297,16 +1390,10 @@ async fn main() -> Result<(), slint::PlatformError> {
         });
     });
 
-    // Custom frameless titlebar controls (synchronous native Win32 drag & fallback resize + caption actions)
+    // Custom frameless titlebar controls (deferred native Win32 drag & fallback resize + caption actions)
     let win_drag = window.as_weak();
     window.on_start_drag_window(move || {
-        if let Some(ui) = win_drag.upgrade() {
-            let max = native_frame::is_maximized(ui.window());
-            ui.set_is_maximized(max);
-            if !max {
-                native_frame::start_nc_action(ui.window(), native_frame::HTCAPTION);
-            }
-        }
+        native_frame::schedule_nc_action(&win_drag, native_frame::HTCAPTION);
     });
 
     let win_resize = window.as_weak();
@@ -1322,13 +1409,7 @@ async fn main() -> Result<(), slint::PlatformError> {
             "sw" => native_frame::HTBOTTOMLEFT,
             _ => return,
         };
-        if let Some(ui) = win_resize.upgrade() {
-            let max = native_frame::is_maximized(ui.window());
-            ui.set_is_maximized(max);
-            if !max {
-                native_frame::start_nc_action(ui.window(), hit);
-            }
-        }
+        native_frame::schedule_nc_action(&win_resize, hit);
     });
 
     let win_min = window.as_weak();

@@ -1,13 +1,13 @@
 # WeDebug — Beta Version Roadmap (`beta-version.md`)
 
-**Current Version:** `0.16.6-beta`  
-**Previous Version:** `0.16.5-beta`  
+**Current Version:** `0.16.8-beta`  
+**Previous Version:** `0.16.7-beta`  
 **Version Structure:** `major update.add new feature.fix bugs`  
 **GitHub Tag Policy:** Always unique (`v<version>`, automatically appending `-b<run_number>` if that tag already exists remotely)  
 **Main Project:** `wedebug-native/` (Rust + Slint, MIT License)  
 **Release Files (GitHub Release — no workflow artifact upload):**  
-- Setup Installer: `WeDebug-v0.16.6-setup-x64.exe`  
-- Portable Executable: `WeDebug-v0.16.6-portable-x64.exe`  
+- Setup Installer: `WeDebug-v0.16.8-setup-x64.exe`  
+- Portable Executable: `WeDebug-v0.16.8-portable-x64.exe`  
 
 ## Beta Phases Status
 
@@ -42,12 +42,24 @@
 | Phase 27 | Minimal Console Lines & Stretched Button Fix | Complete | Added `horizontal-stretch: 0;` to button wrapper layouts (fixes stretched `Popup`/`Split`/`Attach CDP`/`Copy`/`Clear`/`Attach`), added minimal `ConsoleLineRow` + inline `> Evaluate JS...` prompt, hid Metric Strip on non-overview Split views, trimmed console filler text, and bumped to `0.16.4-beta`. |
 | Phase 28 | Automatic Silent In-App Live Web Preview | Complete | Added silent headless system-browser preview capture (`--headless=new` + isolated temp profile + Windows `CREATE_NO_WINDOW`) triggered automatically on URL hit so real webpages render directly inside WeDebug without popping open an external window; kept optional `Open App Window` + CDP click-to-pick (`0.16.5-beta`). |
 | Phase 29 | macOS Color System & Centralized Style Tokens | Complete | Upgraded native Slint (`Theme.*`) and simulator (`--wd-*` CSS variables) to cohesive macOS Sonoma/Sequoia light/dark palettes, centralized shadow/radius/motion/tooltip tokens, eliminated hardcoded hex/radius/shadow literals in reusable components and views, refined `ActionButton` and `SegmentButton` hairlines, and bumped to `0.16.6-beta`. |
+| Phase 30 | Clean Home Page & Deduplicated Recent URLs | Complete | Hid Floating Bottom Dock, Sidebar, and `Remote Mobile` tool button on the Home screen, upgraded **Recent URLs** with canonical URL deduplication (ignoring `www.`, trailing `/`, default ports, `#hash`), update-in-place relative timestamps, and persistent native `recent-urls.cfg` storage (`0.16.7-beta`). |
+| Phase 31 | Stuck Window Drag & Input Freeze Fix | Complete | Deferred Win32 `WM_NCLBUTTONDOWN` drag/resize and `WM_EXITSIZEMOVE` pointer resets outside Slint's `pointer-event` / `WndProc` stack via `schedule_nc_action()` (clears `mouse_grabber` before `ReleaseCapture()` + `IN_NC_ACTION` RAII guard + `SM_SWAPBUTTON`), and introduced reusable `WindowDragArea` with a `3px` drag threshold (`0.16.8-beta`). |
 
 ## Version-by-Version Change Log
 
 > Full detailed changelog lives in [`CHANGELOG.md`](./CHANGELOG.md). Every future version update must update both `beta-version.md` and `CHANGELOG.md`.
 
-### `0.16.6-beta` (Current — Design System / UI Polish)
+### `0.16.8-beta` (Current — Critical Bug Fix)
+- **Fixed:** Re-entrant Win32 `WM_NCLBUTTONDOWN` / `try_dispatch_event(PointerReleased)` bug that left Slint's `mouse_grabber` stuck on the titlebar drag area, making clicks anywhere on buttons or the URL input drag the window instead.
+- **Added:** Deferred `native_frame::schedule_nc_action()` (clears Slint pointer grab before `ReleaseCapture()`, RAII `IN_NC_ACTION` guard, `SM_SWAPBUTTON` support, deferred `WM_EXITSIZEMOVE` reset) and reusable `WindowDragArea` component (`3px` drag threshold).
+- **Changed:** Bumped all version strings and EXE filenames to `0.16.8`.
+
+### `0.16.7-beta` (UX Fix / Persistence)
+- **Changed:** Hid the Floating Bottom Dock, Sidebar, and Home `Remote Mobile` button on the start/home page (`is-home-view` / `showStartView`) so the Home page displays zero tools.
+- **Added:** Canonical URL deduplication, update-in-place relative timestamps (`Just now`, `2m ago`), legacy duplicate cleanup on load, and native disk persistence (`recent-urls.cfg`) for **Recent URLs** at the bottom of the Home page (limit `8`).
+- **Changed:** Bumped all version strings and EXE filenames to `0.16.7`.
+
+### `0.16.6-beta` (Design System / UI Polish)
 - **Changed:** Upgraded light and dark palettes to authentic macOS Sonoma/Sequoia system neutrals, borders, and semantic colors in both `wedebug-native/ui/styles/global.slint` (`Theme.*`) and `src/styles/global.css` (`--wd-*` CSS variables).
 - **Changed:** Added centralized tokens for tooltip text, dock/popup/popover shadows, corner radii, and motion durations, and replaced all remaining hardcoded hex colors, radii, shadow literals, and durations across reusable components and `main.slint`.
 - **Changed:** Added crisp macOS hairline hover borders on raised `ActionButton` controls and `1px` borders on active `SegmentButton` items; bumped all version strings and EXE filenames to `0.16.6`.

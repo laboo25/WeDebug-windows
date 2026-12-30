@@ -5,6 +5,18 @@ Every project update must add or update its corresponding entry in this file and
 
 ---
 
+## `0.16.3-beta` — Slint Build Error & Deadlock Fix + Full Native Audit
+**Type:** Bug Fix / Build Stability  
+**Release Files:** `WeDebug-v0.16.3-setup-x64.exe` · `WeDebug-v0.16.3-portable-x64.exe`
+
+### Fixed
+- **Slint Build Error (`wedebug-native/ui/main.slint:1573`)**: Removed redundant `width: 56px;` on the Popup header `Split` `ActionButton`, which conflicted with the component's inherited `min-width: 56px;` in `ui/components/reusable.slint` (`error: Cannot specify both 'width' and 'min-width'`).
+- **CDP Same-Thread Deadlock (`wedebug-native/src/main.rs`)**: Released `browser_state` `MutexGuard` (`drop(guard);`) before invoking `ui.invoke_capture_preview()` after a URL inspection finishes with CDP attached, preventing `on_capture_preview` from deadlocking on the same mutex.
+- **Full Native Slint & Rust Audit**: Verified zero remaining size-property conflicts (direct or inherited across all 15 components), zero duplicate properties, zero unknown `Theme`/`RemixIcons`/`root.*`/custom-component/struct-field/Rust-API mismatches, zero callback arity mismatches, and balanced delimiters across all `.slint` and `.rs` files.
+- **Version Sync**: Bumped version **`0.16.3-beta`** across `package.json`, `index.html`, `server.ts`, `src/core/version.ts`, `wedebug-native/Cargo.toml`, `wedebug-native/ui/main.slint`, `wedebug-native/installer/wedebug.iss`, `wedebug-native/README.md`, and `beta-version.md`.
+
+---
+
 ## `0.16.2-beta` — Browser-Like Instant Preview, Floated Bar & Direct Tool Popup Modal
 **Type:** UX Fix / Preview Workflow Polish  
 **Release Files:** `WeDebug-v0.16.2-setup-x64.exe` · `WeDebug-v0.16.2-portable-x64.exe`

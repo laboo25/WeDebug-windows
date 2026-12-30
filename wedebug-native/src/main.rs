@@ -644,6 +644,7 @@ fn trigger_inspection(
                     ui.set_status_summary("Hard reloaded (cache bypassed)".into());
                 }
             }
+            drop(guard);
             if cdp_attached {
                 if let Some(ui) = ui_weak.upgrade() {
                     ui.invoke_capture_preview();

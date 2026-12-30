@@ -39,7 +39,7 @@ export {
 }
 
 export component MainWindow inherits Window {
-    title: "WeDebug — Website Debugger (v0.16.2-beta)";
+    title: "WeDebug — Website Debugger (v0.16.3-beta)";
     icon: @image-url("../assets/app-icon.svg");
     no-frame: true;
     min-width: 720px;
@@ -103,7 +103,7 @@ export component MainWindow inherits Window {
     }
 
     // Version, layout & active debugger tab state bridged from Rust
-    in property <string> app-version: "0.16.2-beta";
+    in property <string> app-version: "0.16.3-beta";
     in-out property <string> nav-mode: "dock";
     in-out property <bool> settings-open: false;
     in-out property <bool> reload-menu-open: false;
@@ -1570,7 +1570,6 @@ export component MainWindow inherits Window {
                                                 label: "Split";
                                                 height: 26px;
                                                 min-width: 56px;
-                                                width: 56px;
                                                 raised: true;
                                                 clicked => {
                                                     root.inspector-open = true;

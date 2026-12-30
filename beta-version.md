@@ -1,13 +1,13 @@
 # WeDebug — Beta Version Roadmap (`beta-version.md`)
 
-**Current Version:** `0.16.2-beta`  
-**Previous Version:** `0.16.1-beta`  
+**Current Version:** `0.16.3-beta`  
+**Previous Version:** `0.16.2-beta`  
 **Version Structure:** `major update.add new feature.fix bugs`  
 **GitHub Tag Policy:** Always unique (`v<version>`, automatically appending `-b<run_number>` if that tag already exists remotely)  
 **Main Project:** `wedebug-native/` (Rust + Slint, MIT License)  
 **Release Files (GitHub Release — no workflow artifact upload):**  
-- Setup Installer: `WeDebug-v0.16.2-setup-x64.exe`  
-- Portable Executable: `WeDebug-v0.16.2-portable-x64.exe`  
+- Setup Installer: `WeDebug-v0.16.3-setup-x64.exe`  
+- Portable Executable: `WeDebug-v0.16.3-portable-x64.exe`  
 
 ## Beta Phases Status
 
@@ -38,12 +38,19 @@
 | Phase 23 | Modern Typography, Universal Copy, Hard Reload & URL Arrow | Complete | Added & bound `Inter` (UI/Display), `JetBrains Mono` (data/logs/selectors), and `Consolas` (code/eval/ports), completed text selection & Copy across every remaining tool module (plus native Selected Element `Copy`), added hold (`480ms`) & right-click **Hard Reload** (bypass cache) menu on Refresh, replaced inline URL `Inspect` button with a compact primary **Arrow** button, and cleaned professional naming (`0.16.0-beta`). |
 | Phase 24 | Full UI Layout Polish & Screenshot Alignment Fixes | Complete | Fixed stretched `ActionButton`s (Preview toolbar, empty state, Popup `Split`), prevented Popup modal overlapping the Preview toolbar (`popup-top-clearance: 48px`), redesigned compact hairline Console/Diagnostic rows (`vertical-stretch: 0` + `alignment: start`), centered `Port \| 9222 \| Attach CDP` vertically, tightened Metric strip & Preview empty state, synced exact `542px` dock width, and reset legacy skewed dock offsets (`0.16.1-beta`). |
 | Phase 25 | Browser-Like Instant Preview & Direct Tool Popup | Complete | Auto-shows **Page Preview** (title, URL, status, metrics, clickable DOM structure) immediately on URL hit — or auto-captures **Live Screen** when CDP is attached — full-bleed browser preview with floated bar inside, centered Relative Popup Modal displaying each tool's data directly (Metric Strip scoped to `Overview`), and simulator `FloatingDevTools` toolbar clearance (`0.16.2-beta`). |
+| Phase 26 | Slint Build Error & Deadlock Fix | Complete | Removed conflicting `width: 56px;` on Popup `Split` `ActionButton`, fixed `MutexGuard` deadlock before `ui.invoke_capture_preview()`, completed full Slint/Rust static audit, and bumped version to `0.16.3-beta`. |
 
 ## Version-by-Version Change Log
 
 > Full detailed changelog lives in [`CHANGELOG.md`](./CHANGELOG.md). Every future version update must update both `beta-version.md` and `CHANGELOG.md`.
 
-### `0.16.2-beta` (Current — UX Fix / Preview Workflow Polish)
+### `0.16.3-beta` (Current — Bug Fix / Build Stability)
+- **Fixed:** Slint compile error `Cannot specify both 'width' and 'min-width'` at `wedebug-native/ui/main.slint:1573` by removing redundant `width: 56px;` on the Popup header `Split` `ActionButton`.
+- **Fixed:** Potential same-thread `MutexGuard` deadlock in `wedebug-native/src/main.rs` by explicitly dropping `guard` before calling `ui.invoke_capture_preview()`.
+- **Verified:** Exhaustive static audit across all `.slint` and `.rs` files (zero size-property conflicts, duplicate properties, unknown tokens/callbacks/struct fields, or delimiter mismatches).
+- **Changed:** Bumped all version strings and EXE filenames to `0.16.3`.
+
+### `0.16.2-beta` (UX Fix / Preview Workflow Polish)
 - **Added:** Instant browser-like **Page Preview** on URL submit in `wedebug-native/` (auto-switches to **Live Screen** and captures screenshot when CDP is already attached).
 - **Changed:** Full-bleed edge-to-edge Preview window in both native and simulator (tablet/mobile keep responsive device frames), floated bar hovering cleanly inside the bottom of the preview, and redundant bottom readout bar hidden when the floated bar is visible.
 - **Changed:** Relative Popup Modal opens centered right above the floated bar with `· <final-url>` subtitle, resets offset on fresh open from any dock icon, enforces `topClearance = 46px` in simulator, and scopes the Metric Strip to `Overview` inside the popup so every other tool opens straight to its data.

@@ -5,6 +5,29 @@ Every project update must add or update its corresponding entry in this file and
 
 ---
 
+## `0.16.1-beta` — Full UI Layout Polish & Screenshot Alignment Fixes
+**Type:** Bug Fix / UI Polish  
+**Release Files:** `WeDebug-v0.16.1-setup-x64.exe` · `WeDebug-v0.16.1-portable-x64.exe`
+
+### Fixed & Polished
+- **Prevented Full-Width Stretched Buttons (`wedebug-native/ui/components/reusable.slint`, `ui/main.slint`)**:
+  - Added explicit `horizontal-stretch: 0; vertical-stretch: 0;` and centered labels on `ActionButton`, fixing stretched **`Web Preview`**, **`App Win`**, **`Switch to Interactive DOM Map`**, and Popup header **`Split`** buttons.
+  - Wrapped Preview toolbar buttons in vertically centered containers (`26px` height inside `38px` bar) with compact widths and a clean flexible spacer between left and right control groups.
+- **Popup Modal Bounds & Toolbar Clearance (`wedebug-native/ui/main.slint`)**:
+  - Added `popup-top-clearance: 48px` so the Relative Popup Modal **never overlaps** the Preview toolbar (`DOM Map`, `Refresh`, `App Win`, `Inspect`) on shorter screens like `1366×768` laptops.
+  - Centered the Popup vertically and horizontally between the Preview toolbar and Floating Bottom Dock (`max 860×500px`), updated drag clamps to match, and reset modal offset cleanly when opened fresh via `Inspect` or `Popup`.
+- **Compact Console & Diagnostic Rows (`wedebug-native/ui/components/reusable.slint`, `ui/main.slint`)**:
+  - Added `vertical-stretch: 0;` on `DiagnosticRow`, `KeyValueRow`, `MetricTile`, and `SectionHeading`, plus `alignment: start;` on the `ScrollView` and all module panel layouts.
+  - Replaced the oversized gray row stretch with crisp, flat, compact hairline rows (`3px` left severity stripe, top-aligned outline icon, stacked message + mono detail, right-aligned code badge + `24×24` Copy button).
+- **Port Input Alignment, Metric Strip & Preview Card (`wedebug-native/ui/main.slint`, `ui/components/reusable.slint`)**:
+  - Wrapped the `Port | 9222 | Attach CDP` input box in `VerticalLayout { alignment: center; }` with `JetBrains Mono` so `9222` aligns on the exact horizontal centerline with `"Port"` and `"Attach CDP"`.
+  - Tightened `MetricTile` (`min-height: 44px`, compact padding) and outer Metric strip (`min-height: 52px`), added a subtle `44×44` outline icon badge and `520px` max-width subtitle on the Preview empty state card.
+- **Centered Floating Dock (`wedebug-native/ui/main.slint`, `src/main.rs`)**:
+  - Updated `dock-width` to exact pixel math (`542px`) and added `prefs_version=2` in `ui-prefs.cfg` so any skewed legacy dock offsets from earlier drags reset once to `(0, 0)` (dead-center bottom).
+- **Version Sync**: Bumped version **`0.16.1-beta`** across `package.json`, `index.html`, `server.ts`, `src/core/version.ts`, `wedebug-native/Cargo.toml`, `wedebug-native/ui/main.slint`, `wedebug-native/installer/wedebug.iss`, `wedebug-native/README.md`, and `beta-version.md`.
+
+---
+
 ## `0.16.0-beta` — Modern Typography, Universal Copy, Hard Reload & URL Arrow Button
 **Type:** New Feature / UX & Typography Polish  
 **Release Files:** `WeDebug-v0.16.0-setup-x64.exe` · `WeDebug-v0.16.0-portable-x64.exe`

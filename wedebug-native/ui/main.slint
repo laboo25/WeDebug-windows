@@ -39,7 +39,7 @@ export {
 }
 
 export component MainWindow inherits Window {
-    title: "WeDebug — Website Debugger (v0.16.0-beta)";
+    title: "WeDebug — Website Debugger (v0.16.1-beta)";
     icon: @image-url("../assets/app-icon.svg");
     no-frame: true;
     min-width: 720px;
@@ -55,15 +55,18 @@ export component MainWindow inherits Window {
     property <length> header-height: Theme.titlebar-height + Theme.toolbar-height + 1px;
     property <length> content-width: max(0px, root.width - root.side-offset);
     property <length> content-height: max(0px, root.height - root.header-height - Theme.statusbar-height);
-    property <length> dock-width: root.dock-minimized ? 60px : 544px;
+    property <length> dock-width: root.dock-minimized ? 60px : 542px;
     property <length> dock-height: 40px;
     property <bool> is-split-active: root.has-report && !root.is-loading && root.inspect-layout == "split" && !is-compact;
     property <bool> is-popup-modal: root.has-report && !root.is-loading && root.inspector-open && root.inspect-layout == "floating";
     property <bool> show-inspector-surface: !root.has-report || root.is-loading || root.is-split-active || root.is-popup-modal;
     property <bool> nav-highlighted: !root.has-report || root.inspector-open || root.is-split-active;
-    property <length> popup-clearance: root.nav-mode == "dock" ? 64px : 18px;
-    property <length> popup-width: min(720px, max(320px, root.content-width - 32px));
-    property <length> popup-height: root.float-collapsed ? 42px : min(440px, max(220px, root.content-height - root.popup-clearance - 24px));
+    property <length> popup-top-clearance: 48px;
+    property <length> popup-clearance: root.nav-mode == "dock" ? 64px : 16px;
+    property <length> popup-width: min(860px, max(440px, root.content-width - 48px));
+    property <length> popup-height: root.float-collapsed
+        ? 42px
+        : min(500px, max(180px, root.content-height - root.popup-top-clearance - root.popup-clearance - 8px));
 
     pure function active-tool-icon(id: string) -> string {
         if (id == "elements") { return RemixIcons.elements; }
@@ -100,7 +103,7 @@ export component MainWindow inherits Window {
     }
 
     // Version, layout & active debugger tab state bridged from Rust
-    in property <string> app-version: "0.16.0-beta";
+    in property <string> app-version: "0.16.1-beta";
     in-out property <string> nav-mode: "dock";
     in-out property <bool> settings-open: false;
     in-out property <bool> reload-menu-open: false;
@@ -821,24 +824,31 @@ export component MainWindow inherits Window {
                                                 vertical-alignment: center;
                                             }
 
-                                            Rectangle {
-                                                width: 46px;
-                                                height: 24px;
-                                                border-radius: Theme.radius-sm;
-                                                background: transparent;
-                                                clip: true;
+                                            VerticalLayout {
+                                                alignment: center;
+                                                horizontal-stretch: 0;
 
-                                                toolbar-cdp-port := TextInput {
-                                                    text <=> root.cdp-port;
-                                                    font-family: Theme.font-code;
-                                                    font-size: Theme.font-sm;
-                                                    color: Theme.text-primary;
-                                                    horizontal-alignment: center;
-                                                    vertical-alignment: center;
-                                                    single-line: true;
-                                                    width: parent.width;
-                                                    height: parent.height;
-                                                    accepted => { root.attach-cdp(); }
+                                                Rectangle {
+                                                    width: 46px;
+                                                    height: 24px;
+                                                    border-radius: Theme.radius-sm;
+                                                    background: transparent;
+                                                    clip: true;
+
+                                                    toolbar-cdp-port := TextInput {
+                                                        x: 0px;
+                                                        y: 0px;
+                                                        text <=> root.cdp-port;
+                                                        font-family: Theme.font-mono;
+                                                        font-size: Theme.font-sm;
+                                                        color: Theme.text-primary;
+                                                        horizontal-alignment: center;
+                                                        vertical-alignment: center;
+                                                        single-line: true;
+                                                        width: 100%;
+                                                        height: 100%;
+                                                        accepted => { root.attach-cdp(); }
+                                                    }
                                                 }
                                             }
 
@@ -907,6 +917,8 @@ export component MainWindow inherits Window {
                                                         root.inspector-open = false;
                                                         root.set-inspect-layout("standard");
                                                     } else {
+                                                        root.popup-offset-x = 0px;
+                                                        root.popup-offset-y = 0px;
                                                         root.inspector-open = true;
                                                         root.set-inspect-layout("floating");
                                                     }
@@ -982,68 +994,91 @@ export component MainWindow inherits Window {
 
                             Rectangle {
                                 height: 38px;
+                                vertical-stretch: 0;
                                 background: Theme.bg-bar;
 
                                 HorizontalLayout {
-                                    padding-left: Theme.space-sm;
-                                    padding-right: Theme.space-xs;
-                                    spacing: 4px;
+                                    padding-left: 10px;
+                                    padding-right: 10px;
+                                    spacing: 6px;
 
-                                    ActionButton {
-                                        label: "Web Preview";
-                                        icon-commands: RemixIcons.eye;
-                                        height: 24px;
-                                        min-width: 96px;
-                                        primary: root.preview-mode == "web";
-                                        clicked => {
-                                            root.preview-mode = "web";
-                                            root.set-preview-mode("web");
+                                    VerticalLayout {
+                                        alignment: center;
+                                        horizontal-stretch: 0;
+                                        ActionButton {
+                                            label: "Web Preview";
+                                            icon-commands: RemixIcons.eye;
+                                            height: 26px;
+                                            min-width: 106px;
+                                            primary: root.preview-mode == "web";
+                                            clicked => {
+                                                root.preview-mode = "web";
+                                                root.set-preview-mode("web");
+                                            }
                                         }
                                     }
 
-                                    ActionButton {
-                                        label: "DOM Map";
-                                        height: 24px;
-                                        min-width: 74px;
-                                        primary: root.preview-mode == "dom";
-                                        clicked => {
-                                            root.preview-mode = "dom";
-                                            root.set-preview-mode("dom");
+                                    VerticalLayout {
+                                        alignment: center;
+                                        horizontal-stretch: 0;
+                                        ActionButton {
+                                            label: "DOM Map";
+                                            height: 26px;
+                                            min-width: 78px;
+                                            primary: root.preview-mode == "dom";
+                                            clicked => {
+                                                root.preview-mode = "dom";
+                                                root.set-preview-mode("dom");
+                                            }
                                         }
                                     }
 
                                     Rectangle { horizontal-stretch: 1; }
 
-                                    if root.preview-mode == "web": ActionButton {
-                                        label: root.is-preview-busy ? "..." : "Refresh";
-                                        height: 24px;
-                                        min-width: 62px;
-                                        raised: true;
-                                        enabled: !root.is-preview-busy;
-                                        clicked => { root.capture-preview(); }
+                                    if root.preview-mode == "web": VerticalLayout {
+                                        alignment: center;
+                                        horizontal-stretch: 0;
+                                        ActionButton {
+                                            label: root.is-preview-busy ? "..." : "Refresh";
+                                            height: 26px;
+                                            min-width: 66px;
+                                            raised: true;
+                                            enabled: !root.is-preview-busy;
+                                            clicked => { root.capture-preview(); }
+                                        }
                                     }
 
-                                    if root.preview-mode == "web": ActionButton {
-                                        label: "App Win";
-                                        icon-commands: RemixIcons.external-link;
-                                        height: 24px;
-                                        min-width: 74px;
-                                        raised: true;
-                                        clicked => { root.open-app-preview(); }
+                                    if root.preview-mode == "web": VerticalLayout {
+                                        alignment: center;
+                                        horizontal-stretch: 0;
+                                        ActionButton {
+                                            label: "App Win";
+                                            icon-commands: RemixIcons.external-link;
+                                            height: 26px;
+                                            min-width: 82px;
+                                            raised: true;
+                                            clicked => { root.open-app-preview(); }
+                                        }
                                     }
 
-                                    ActionButton {
-                                        label: root.is-split-active ? "Close Split" : (root.is-popup-modal ? "Hide Popup" : "Inspect");
-                                        height: 24px;
-                                        min-width: 72px;
-                                        primary: !root.is-split-active && !root.is-popup-modal;
-                                        clicked => {
-                                            if (root.is-split-active || root.is-popup-modal) {
-                                                root.inspector-open = false;
-                                                root.set-inspect-layout("standard");
-                                            } else {
-                                                root.inspector-open = true;
-                                                root.set-inspect-layout("floating");
+                                    VerticalLayout {
+                                        alignment: center;
+                                        horizontal-stretch: 0;
+                                        ActionButton {
+                                            label: root.is-split-active ? "Close Split" : (root.is-popup-modal ? "Hide Popup" : "Inspect");
+                                            height: 26px;
+                                            min-width: root.is-split-active || root.is-popup-modal ? 86px : 72px;
+                                            primary: !root.is-split-active && !root.is-popup-modal;
+                                            clicked => {
+                                                if (root.is-split-active || root.is-popup-modal) {
+                                                    root.inspector-open = false;
+                                                    root.set-inspect-layout("standard");
+                                                } else {
+                                                    root.popup-offset-x = 0px;
+                                                    root.popup-offset-y = 0px;
+                                                    root.inspector-open = true;
+                                                    root.set-inspect-layout("floating");
+                                                }
                                             }
                                         }
                                     }
@@ -1098,22 +1133,50 @@ export component MainWindow inherits Window {
                                         padding: Theme.space-xl;
                                         spacing: Theme.space-md;
 
+                                        HorizontalLayout {
+                                            alignment: center;
+                                            Rectangle {
+                                                width: 44px;
+                                                height: 44px;
+                                                border-radius: 10px;
+                                                background: Theme.bg-fill;
+                                                border-width: 1px;
+                                                border-color: Theme.border-line;
+
+                                                HorizontalLayout {
+                                                    alignment: center;
+                                                    VerticalLayout {
+                                                        alignment: center;
+                                                        RemixIcon {
+                                                            icon-commands: RemixIcons.eye;
+                                                            icon-size: 20px;
+                                                            tint: Theme.accent-blue;
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+
                                         Text {
                                             text: "Live Web Preview (0 MB Bundled Engine)";
                                             horizontal-alignment: center;
                                             font-family: Theme.font-sans;
-                                            font-size: Theme.font-md;
+                                            font-size: 16px;
                                             font-weight: 600;
                                             color: Theme.text-primary;
                                         }
 
-                                        Text {
-                                            text: root.preview-note != "" ? root.preview-note : "Open this URL in a clean system Edge/Chrome App Window (with CDP port " + root.cdp-port + ") or attach an active browser/mobile tab to stream its real screenshot & click elements directly.";
-                                            horizontal-alignment: center;
-                                            font-family: Theme.font-sans;
-                                            font-size: Theme.font-sm;
-                                            color: Theme.text-muted;
-                                            wrap: word-wrap;
+                                        HorizontalLayout {
+                                            alignment: center;
+                                            Text {
+                                                width: min(520px, max(240px, root.content-width - 96px));
+                                                text: root.preview-note != "" ? root.preview-note : "Open this URL in a clean system Edge/Chrome App Window (with CDP port " + root.cdp-port + ") or attach an active browser/mobile tab to stream its real screenshot & click elements directly.";
+                                                horizontal-alignment: center;
+                                                font-family: Theme.font-sans;
+                                                font-size: Theme.font-sm;
+                                                color: Theme.text-muted;
+                                                wrap: word-wrap;
+                                            }
                                         }
 
                                         HorizontalLayout {
@@ -1124,7 +1187,7 @@ export component MainWindow inherits Window {
                                                 label: "Open App Window";
                                                 icon-commands: RemixIcons.external-link;
                                                 height: 32px;
-                                                min-width: 138px;
+                                                min-width: 144px;
                                                 primary: true;
                                                 clicked => { root.open-app-preview(); }
                                             }
@@ -1133,20 +1196,23 @@ export component MainWindow inherits Window {
                                                 label: root.is-preview-busy ? "Capturing..." : "Attach & Preview";
                                                 icon-commands: RemixIcons.eye;
                                                 height: 32px;
-                                                min-width: 134px;
+                                                min-width: 138px;
                                                 raised: true;
                                                 enabled: !root.is-preview-busy;
                                                 clicked => { root.capture-preview(); }
                                             }
                                         }
 
-                                        ActionButton {
-                                            label: "Switch to Interactive DOM Map";
-                                            height: 28px;
-                                            min-width: 190px;
-                                            clicked => {
-                                                root.preview-mode = "dom";
-                                                root.set-preview-mode("dom");
+                                        HorizontalLayout {
+                                            alignment: center;
+                                            ActionButton {
+                                                label: "Switch to Interactive DOM Map";
+                                                height: 28px;
+                                                min-width: 204px;
+                                                clicked => {
+                                                    root.preview-mode = "dom";
+                                                    root.set-preview-mode("dom");
+                                                }
                                             }
                                         }
                                     }
@@ -1243,10 +1309,10 @@ export component MainWindow inherits Window {
                                 : 0px);
                         y: root.is-popup-modal
                             ? max(
-                                12px,
+                                root.popup-top-clearance,
                                 min(
-                                    root.content-height - root.popup-clearance - root.popup-height,
-                                    root.content-height - root.popup-clearance - root.popup-height + root.popup-offset-y
+                                    max(root.popup-top-clearance, root.content-height - root.popup-clearance - root.popup-height),
+                                    root.popup-top-clearance + (max(0px, root.content-height - root.popup-top-clearance - root.popup-clearance - root.popup-height)) / 2 + root.popup-offset-y
                                 )
                             )
                             : 0px;
@@ -1291,8 +1357,11 @@ export component MainWindow inherits Window {
                                                 )
                                             );
                                             root.popup-offset-y = max(
-                                                min(0px, -(root.content-height - root.popup-clearance - root.popup-height - 12px)),
-                                                min(0px, root.popup-offset-y + (self.mouse-y - self.pressed-y))
+                                                -max(0px, (root.content-height - root.popup-top-clearance - root.popup-clearance - root.popup-height) / 2),
+                                                min(
+                                                    max(0px, (root.content-height - root.popup-top-clearance - root.popup-clearance - root.popup-height) / 2),
+                                                    root.popup-offset-y + (self.mouse-y - self.pressed-y)
+                                                )
                                             );
                                         }
                                     }
@@ -1342,7 +1411,8 @@ export component MainWindow inherits Window {
                                             ActionButton {
                                                 label: "Split";
                                                 height: 26px;
-                                                min-width: 54px;
+                                                min-width: 56px;
+                                                width: 56px;
                                                 raised: true;
                                                 clicked => {
                                                     root.inspector-open = true;
@@ -1655,14 +1725,15 @@ export component MainWindow inherits Window {
 
                         // Clickable Summary Metric Strip
                         if root.has-report && !root.is-loading: Rectangle {
-                            min-height: is-compact ? 116px : 64px;
+                            min-height: is-compact ? 104px : 52px;
+                            vertical-stretch: 0;
                             background: Theme.bg-canvas;
                             border-width: 1px;
                             border-color: Theme.border-line;
                             border-radius: Theme.radius-lg;
 
                             VerticalLayout {
-                                padding: Theme.space-xs;
+                                padding: 3px;
 
                                 if !is-compact: HorizontalLayout {
                                     spacing: Theme.space-xs;
@@ -1778,11 +1849,13 @@ export component MainWindow inherits Window {
 
                             ScrollView {
                                 VerticalLayout {
+                                    alignment: start;
                                     padding-top: Theme.space-xs;
                                     spacing: Theme.space-md;
 
                                     if root.active-module == "overview": VerticalLayout {
-                                        spacing: Theme.space-md;
+                                        alignment: start;
+                                        spacing: Theme.space-sm;
                                         SectionHeading {
                                             title: root.page-title != "" ? root.page-title : "Document Overview";
                                             subtitle: root.final-url;
@@ -1796,15 +1869,19 @@ export component MainWindow inherits Window {
                                     }
 
                                     if root.active-module == "elements": VerticalLayout {
-                                        spacing: Theme.space-md;
+                                        alignment: start;
+                                        spacing: Theme.space-sm;
                                         HorizontalLayout {
                                             alignment: space-between;
+                                            spacing: Theme.space-md;
                                             SectionHeading {
+                                                horizontal-stretch: 1;
                                                 title: "Elements & DOM Outline";
                                                 subtitle: "Click any node below (or inside Split/Popup preview) to inspect its selector.";
                                             }
                                             VerticalLayout {
                                                 alignment: center;
+                                                horizontal-stretch: 0;
                                                 ActionButton {
                                                     label: root.is-cdp-pick-busy ? "Click in Browser..." : "Pick (CDP)";
                                                     icon-commands: RemixIcons.cursor-select;
@@ -1946,15 +2023,19 @@ export component MainWindow inherits Window {
                                     }
 
                                     if root.active-module == "console": VerticalLayout {
-                                        spacing: Theme.space-md;
+                                        alignment: start;
+                                        spacing: Theme.space-sm;
                                         HorizontalLayout {
                                             alignment: space-between;
+                                            spacing: Theme.space-md;
                                             SectionHeading {
+                                                horizontal-stretch: 1;
                                                 title: "Console";
                                                 subtitle: root.cdp-status != "" ? root.cdp-status : "Runtime checks & logs. Click Copy on any row or attach CDP (port " + root.cdp-port + ") for live logs.";
                                             }
                                             VerticalLayout {
                                                 alignment: center;
+                                                horizontal-stretch: 0;
                                                 HorizontalLayout {
                                                     spacing: 6px;
                                                     alignment: end;
@@ -1969,7 +2050,7 @@ export component MainWindow inherits Window {
                                                         label: "Copy All";
                                                         icon-commands: RemixIcons.copy;
                                                         height: 28px;
-                                                        min-width: 78px;
+                                                        min-width: 82px;
                                                         clicked => { root.copy-console(); }
                                                     }
                                                     ActionButton {
@@ -2020,24 +2101,29 @@ export component MainWindow inherits Window {
                                             ActionButton {
                                                 label: root.is-eval-busy ? "Running..." : "Run";
                                                 height: 30px;
-                                                min-width: 64px;
+                                                min-width: 60px;
                                                 primary: true;
                                                 enabled: !root.is-eval-busy && root.console-expr != "";
                                                 clicked => { root.eval-cdp(root.console-expr); }
                                             }
                                         }
 
-                                        for entry in root.console-items: DiagnosticRow {
-                                            severity: entry.severity;
-                                            code: entry.code;
-                                            message: entry.message;
-                                            detail: entry.detail;
-                                            copy-requested(t) => { root.copy-text(t); }
+                                        VerticalLayout {
+                                            alignment: start;
+                                            spacing: 0px;
+                                            for entry in root.console-items: DiagnosticRow {
+                                                severity: entry.severity;
+                                                code: entry.code;
+                                                message: entry.message;
+                                                detail: entry.detail;
+                                                copy-requested(t) => { root.copy-text(t); }
+                                            }
                                         }
                                     }
 
                                     if root.active-module == "network": VerticalLayout {
-                                        spacing: Theme.space-md;
+                                        alignment: start;
+                                        spacing: Theme.space-sm;
                                         SectionHeading {
                                             title: "Network & Response Headers";
                                             subtitle: "Redirects, document & subresource requests, HTTP headers, or live CDP responses.";
@@ -2051,7 +2137,8 @@ export component MainWindow inherits Window {
                                     }
 
                                     if root.active-module == "cookies": VerticalLayout {
-                                        spacing: Theme.space-md;
+                                        alignment: start;
+                                        spacing: Theme.space-sm;
                                         SectionHeading {
                                             title: "Cookies (Values Redacted)";
                                             subtitle: "Parsed Set-Cookie security flags or live browser cookie attributes via CDP.";
@@ -2065,7 +2152,8 @@ export component MainWindow inherits Window {
                                     }
 
                                     if root.active-module == "storage": VerticalLayout {
-                                        spacing: Theme.space-md;
+                                        alignment: start;
+                                        spacing: Theme.space-sm;
                                         SectionHeading {
                                             title: "Storage & Manifest";
                                             subtitle: "Client storage API references, service worker, manifest, and live CDP key names.";
@@ -2079,7 +2167,8 @@ export component MainWindow inherits Window {
                                     }
 
                                     if root.active-module == "assets": VerticalLayout {
-                                        spacing: Theme.space-md;
+                                        alignment: start;
+                                        spacing: Theme.space-sm;
                                         SectionHeading {
                                             title: "Assets & Links";
                                             subtitle: "Discovered scripts, stylesheets, images, and hyperlinks.";
@@ -2093,22 +2182,28 @@ export component MainWindow inherits Window {
                                     }
 
                                     if root.active-module == "diagnostics": VerticalLayout {
-                                        spacing: Theme.space-md;
+                                        alignment: start;
+                                        spacing: Theme.space-sm;
                                         SectionHeading {
                                             title: "Diagnostics & Security Audit";
                                             subtitle: "Actionable checks covering security headers, SEO, and accessibility.";
                                         }
-                                        for diag in root.diagnostic-items: DiagnosticRow {
-                                            severity: diag.severity;
-                                            code: diag.code;
-                                            message: diag.message;
-                                            detail: diag.detail;
-                                            copy-requested(t) => { root.copy-text(t); }
+                                        VerticalLayout {
+                                            alignment: start;
+                                            spacing: 0px;
+                                            for diag in root.diagnostic-items: DiagnosticRow {
+                                                severity: diag.severity;
+                                                code: diag.code;
+                                                message: diag.message;
+                                                detail: diag.detail;
+                                                copy-requested(t) => { root.copy-text(t); }
+                                            }
                                         }
                                     }
 
                                     if root.active-module == "performance": VerticalLayout {
-                                        spacing: Theme.space-md;
+                                        alignment: start;
+                                        spacing: Theme.space-sm;
                                         SectionHeading {
                                             title: "Performance Breakdown";
                                             subtitle: "Timing, transfer size, compression, and DOM weight metrics.";
@@ -2122,7 +2217,8 @@ export component MainWindow inherits Window {
                                     }
 
                                     if root.active-module == "react-toolkit": VerticalLayout {
-                                        spacing: Theme.space-md;
+                                        alignment: start;
+                                        spacing: Theme.space-sm;
                                         SectionHeading {
                                             title: "React Toolkit";
                                             subtitle: "Detected frontend frameworks, SSR/CSR mode, mount roots, and inline scripts.";
@@ -2136,7 +2232,8 @@ export component MainWindow inherits Window {
                                     }
 
                                     if root.active-module == "redux-toolkit": VerticalLayout {
-                                        spacing: Theme.space-md;
+                                        alignment: start;
+                                        spacing: Theme.space-sm;
                                         SectionHeading {
                                             title: "Redux Toolkit & State";
                                             subtitle: "Serialized Redux, Next.js, Nuxt, Zustand, Pinia, and Apollo state containers.";
@@ -2150,7 +2247,8 @@ export component MainWindow inherits Window {
                                     }
 
                                     if root.active-module == "lightroom-tools": VerticalLayout {
-                                        spacing: Theme.space-md;
+                                        alignment: start;
+                                        spacing: Theme.space-sm;
                                         SectionHeading {
                                             title: "Lightroom Tools & Media Audit";
                                             subtitle: "Image loading, layout dimensions, responsive viewport, and color-scheme tokens.";
@@ -2164,7 +2262,8 @@ export component MainWindow inherits Window {
                                     }
 
                                     if root.active-module == "server-debug": VerticalLayout {
-                                        spacing: Theme.space-md;
+                                        alignment: start;
+                                        spacing: Theme.space-sm;
                                         SectionHeading {
                                             title: "Server & Runtime Debugger";
                                             subtitle: "Origin server headers, runtime hints, edge CDN, CORS, caching, and cookie flags.";
@@ -2178,6 +2277,7 @@ export component MainWindow inherits Window {
                                     }
 
                                     if root.active-module == "remote": VerticalLayout {
+                                        alignment: start;
                                         spacing: Theme.space-md;
 
                                         SectionHeading {

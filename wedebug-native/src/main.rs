@@ -72,10 +72,16 @@ fn load_ui_prefs() -> UiPrefs {
     let Ok(raw) = std::fs::read_to_string(ui_prefs_path()) else {
         return prefs;
     };
+    let mut prefs_version = 1u32;
     for line in raw.lines() {
         if let Some((k, v)) = line.split_once('=') {
             let val = v.trim();
             match k.trim() {
+                "prefs_version" => {
+                    if let Ok(ver) = val.parse::<u32>() {
+                        prefs_version = ver;
+                    }
+                }
                 "dark_mode" => prefs.dark_mode = val != "false" && val != "0",
                 "sidebar_open" => prefs.sidebar_open = val != "false" && val != "0",
                 "nav_mode" => prefs.nav_mode = normalize_nav_mode(val),
@@ -94,6 +100,10 @@ fn load_ui_prefs() -> UiPrefs {
             }
         }
     }
+    if prefs_version < 2 {
+        prefs.dock_offset_x = 0.0;
+        prefs.dock_offset_y = 0.0;
+    }
     prefs
 }
 
@@ -103,7 +113,7 @@ fn save_ui_prefs(prefs: &UiPrefs) {
         let _ = std::fs::create_dir_all(parent);
     }
     let body = format!(
-        "dark_mode={}\nsidebar_open={}\nnav_mode={}\ndock_minimized={}\ndock_offset_x={:.1}\ndock_offset_y={:.1}\n",
+        "prefs_version=2\ndark_mode={}\nsidebar_open={}\nnav_mode={}\ndock_minimized={}\ndock_offset_x={:.1}\ndock_offset_y={:.1}\n",
         prefs.dark_mode,
         prefs.sidebar_open,
         normalize_nav_mode(&prefs.nav_mode),

@@ -1,13 +1,13 @@
 # WeDebug — Beta Version Roadmap (`beta-version.md`)
 
-**Current Version:** `0.16.0-beta`  
-**Previous Version:** `0.15.0-beta`  
+**Current Version:** `0.16.1-beta`  
+**Previous Version:** `0.16.0-beta`  
 **Version Structure:** `major update.add new feature.fix bugs`  
 **GitHub Tag Policy:** Always unique (`v<version>`, automatically appending `-b<run_number>` if that tag already exists remotely)  
 **Main Project:** `wedebug-native/` (Rust + Slint, MIT License)  
 **Release Files (GitHub Release — no workflow artifact upload):**  
-- Setup Installer: `WeDebug-v0.16.0-setup-x64.exe`  
-- Portable Executable: `WeDebug-v0.16.0-portable-x64.exe`  
+- Setup Installer: `WeDebug-v0.16.1-setup-x64.exe`  
+- Portable Executable: `WeDebug-v0.16.1-portable-x64.exe`  
 
 ## Beta Phases Status
 
@@ -36,12 +36,20 @@
 | Phase 21 | Preview-First & Relative Popup Modal | Complete | Opening any website displays its full-viewport Preview immediately; clicking `Inspect`, picking an element, or selecting any Dock/Sidebar tool opens a polished, draggable, resizable **Relative Popup Modal** anchored above the dock (with `Escape`/`×` close back to unobstructed preview) and one-click **Split View** switching (`0.14.0-beta`). |
 | Phase 22 | Clean DevTools, Copy/Select, Compact Dock & Smooth Resize | Complete | Redesigned Console (`All | Errors | Warnings | Info | Logs`, `3px` stripes, collapsible Live CDP), cleaned raw jargon across all tools, added reusable `CopyButton` + text selection + zero-crate Win32 UTF-16 clipboard copy, standardized Floating Dock to `40px` height / `30px` buttons / `15px` icons, and implemented thread-safe Win32 `WndProc` subclass (`WM_NCHITTEST`, `WM_GETMINMAXINFO`, `WM_SIZE`, `WM_EXITSIZEMOVE`) for smooth native resizing (`0.15.0-beta`). |
 | Phase 23 | Modern Typography, Universal Copy, Hard Reload & URL Arrow | Complete | Added & bound `Inter` (UI/Display), `JetBrains Mono` (data/logs/selectors), and `Consolas` (code/eval/ports), completed text selection & Copy across every remaining tool module (plus native Selected Element `Copy`), added hold (`480ms`) & right-click **Hard Reload** (bypass cache) menu on Refresh, replaced inline URL `Inspect` button with a compact primary **Arrow** button, and cleaned professional naming (`0.16.0-beta`). |
+| Phase 24 | Full UI Layout Polish & Screenshot Alignment Fixes | Complete | Fixed stretched `ActionButton`s (Preview toolbar, empty state, Popup `Split`), prevented Popup modal overlapping the Preview toolbar (`popup-top-clearance: 48px`), redesigned compact hairline Console/Diagnostic rows (`vertical-stretch: 0` + `alignment: start`), centered `Port \| 9222 \| Attach CDP` vertically, tightened Metric strip & Preview empty state, synced exact `542px` dock width, and reset legacy skewed dock offsets (`0.16.1-beta`). |
 
 ## Version-by-Version Change Log
 
 > Full detailed changelog lives in [`CHANGELOG.md`](./CHANGELOG.md). Every future version update must update both `beta-version.md` and `CHANGELOG.md`.
 
-### `0.16.0-beta` (Current — New Feature / UX & Typography Polish)
+### `0.16.1-beta` (Current — Bug Fix / UI Polish)
+- **Fixed:** Stretched full-width `ActionButton`s across the Preview toolbar (`Web Preview`, `App Win`), Preview empty state (`Switch to Interactive DOM Map`), and Popup modal header (`Split`).
+- **Fixed:** Relative Popup Modal overlapping the Preview toolbar on shorter screens by adding `popup-top-clearance: 48px`, centering cleanly between toolbar and dock (`max 860×500px`), and resetting modal offset on fresh open.
+- **Fixed:** Oversized Console/Diagnostic row layout by adding `vertical-stretch: 0;` on reusable rows and `alignment: start;` across `ScrollView` and all module panels, keeping rows crisp, flat, and compact.
+- **Fixed:** Vertically centered `9222` in the toolbar `Port | 9222 | Attach CDP` pill, tightened the Metric strip (`52px`), polished the Preview empty state card, updated exact Dock width (`542px`), and reset stale legacy dock offsets once via `prefs_version=2`.
+- **Changed:** Bumped all version strings and EXE filenames to `0.16.1`.
+
+### `0.16.0-beta` (New Feature / UX & Typography Polish)
 - **Added:** Modern font hierarchy binding **`Inter`** (UI/Display with macOS optical features), **`JetBrains Mono`** (URLs, selectors, logs, metrics), and **`Consolas`** (code blocks, CDP ports, JS eval) across both simulator and `wedebug-native/`.
 - **Added:** Universal text selection and one-click **Copy** / **Copy All** across all remaining simulator modules (`Overview`, `Assets & Links`, `Performance`, `React Toolkit`, `Redux Toolkit`, `Lightroom Tools`, `Server & API`, `Remote`, `Theme & Roadmap`) plus a **Copy** button on the native **Selected Element** banner.
 - **Added:** **Hard Reload** (bypass cache) on the Refresh button via **press-and-hold (`480ms`)** or **right-click** macOS menu (`Reload` / `Hard Reload · No cache`) in both simulator (`server.ts` + `BrowserChrome.tsx`) and native Rust+Slint (`inspector.rs` + `main.slint` + `main.rs`).

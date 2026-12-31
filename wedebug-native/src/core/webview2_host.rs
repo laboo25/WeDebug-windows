@@ -69,6 +69,7 @@ mod imp {
     use std::net::TcpListener;
     use std::path::PathBuf;
     use raw_window_handle::{HandleError, HasWindowHandle, RawWindowHandle, WindowHandle};
+    use slint::ComponentHandle;
     use wry::dpi::{LogicalPosition, LogicalSize};
     use wry::{PageLoadEvent, Rect, WebContext, WebView, WebViewBuilder, WebViewBuilderExtWindows};
     use crate::MainWindow;
@@ -213,7 +214,7 @@ mod imp {
                 }
             };
 
-            let wv = WebViewBuilder::new_with_web_context(&mut web_context)
+            let wv = WebViewBuilder::with_web_context(&mut web_context)
                 .with_url(trimmed)
                 .with_bounds(to_wry_rect(initial_bounds))
                 .with_visible(show)

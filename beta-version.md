@@ -1,13 +1,13 @@
 # WeDebug — Beta Version Roadmap (`beta-version.md`)
 
-**Current Version:** `0.17.0-beta`  
-**Previous Version:** `0.16.10-beta`  
+**Current Version:** `0.17.1-beta`  
+**Previous Version:** `0.17.0-beta`  
 **Version Structure:** `major update.add new feature.fix bugs`  
 **GitHub Tag Policy:** Always unique (`v<version>`, automatically appending `-b<run_number>` if that tag already exists remotely)  
 **Main Project:** `wedebug-native/` (Rust + Slint, MIT License)  
 **Release Files (GitHub Release — no workflow artifact upload):**  
-- Setup Installer: `WeDebug-v0.17.0-setup-x64.exe`  
-- Portable Executable: `WeDebug-v0.17.0-portable-x64.exe`  
+- Setup Installer: `WeDebug-v0.17.1-setup-x64.exe`  
+- Portable Executable: `WeDebug-v0.17.1-portable-x64.exe`  
 
 ## Beta Phases Status
 
@@ -47,12 +47,18 @@
 | Phase 32 | Reliable In-App Live Web Preview Fix | Complete | Defaulted every URL hit directly to browser-like `Web Preview` (`"web"`) mode, moved status caption into the preview header bar, fixed 7 silent Windows headless screenshot bugs (`Stdio::null()`, removed `--virtual-time-budget` / `--disable-background-networking`, added `--timeout=10000`, `--headless=new`→`--headless` fallback across all installed browsers, isolated per-attempt profiles, and `is_complete_png()` polling), and bumped to `0.16.9-beta`. |
 | Phase 33 | Professional Flat Tool UI & Rendering Fixes | Complete | Removed duplicate headings/subtitles and nested box-soup across all 14 native tools (`ToolSubbar`, hover-only Copy rows, flattened Error/Metric/Console) and simulator (`.wd-in-panel` compact header collapse), hid irrelevant Home toolbar controls (`Port/Attach CDP`, `Pick/Split/Popup`, disabled `Download`), fixed Popup header URL elision and `58px` minimized dock width, removed DOM Map duplicate buttons, made Remote setup commands collapsible, deduplicated 28 Sidebar/Dock handlers into `select-tool()`, and bumped to `0.16.10-beta`. |
 | Phase 34 | Embedded Windows WebView2 & Auto CDP DevTools | Complete | Embedded free built-in Microsoft Edge WebView2 (`wry = "0.51"`, Windows-only, 0 MB bundled engine) directly inside the Slint preview pane (`webview2_host.rs` + `webview_sync`), auto-attached pure-Rust loopback CDP (`127.0.0.1:0`) on page load for real `Elements`/`Console`/`Network`/`Cookies`/`Storage`/JS eval/Pick inside our custom Slint UI, added smart airspace visibility handling for Popup Modals/Dock/menus + `WM_SIZE` resize sync + headless fallback, and bumped to `0.17.0-beta`. |
+| Phase 35 | WebView2 Windows Build Fix | Complete | Imported `slint::ComponentHandle` in `webview2_host.rs`, switched `WebViewBuilder::new_with_web_context` to `WebViewBuilder::with_web_context` for `wry 0.51.2`, fixed `unused_assignments` warning on `last_err` in `cdp.rs`, and bumped to `0.17.1-beta`. |
 
 ## Version-by-Version Change Log
 
 > Full detailed changelog lives in [`CHANGELOG.md`](./CHANGELOG.md). Every future version update must update both `beta-version.md` and `CHANGELOG.md`.
 
-### `0.17.0-beta` (Current — New Feature)
+### `0.17.1-beta` (Current — Bug Fix)
+- **Fixed:** Imported `slint::ComponentHandle` and replaced `WebViewBuilder::new_with_web_context` with `WebViewBuilder::with_web_context` in `wedebug-native/src/core/webview2_host.rs` (`wry 0.51.2`).
+- **Fixed:** Cleared `unused_assignments` warning on `last_err` in `wedebug-native/src/core/cdp.rs` by preserving `try_wait` errors via `wait_err`.
+- **Changed:** Bumped all version strings and EXE filenames to `0.17.1`.
+
+### `0.17.0-beta` (New Feature)
 - **Added:** Embedded Windows Microsoft Edge WebView2 (`wry = "0.51"`, zero bundled engine) directly inside the Slint preview viewport (`Web Preview` and `Split View` left pane) with live scrolling, clicking, forms, and media.
 - **Added:** Automatic loopback-only CDP attachment (`127.0.0.1:0`) on page load so real `Elements`, `Console`, `Network`, `Cookies`, `Storage`, JS evaluation, and element picking run directly inside WeDebug's custom Slint UI without manual port setup.
 - **Added:** Smart HWND airspace hiding behind Popup Modals/Settings/Reload menus (with background screenshot capture), `WM_SIZE` / Dock / Sidebar bounds sync, and automatic fallback to silent headless preview if WebView2 Runtime is missing; bumped to `0.17.0`.

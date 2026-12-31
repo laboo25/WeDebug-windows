@@ -991,6 +991,7 @@ pub async fn capture_headless_screenshot(url: &str) -> Result<PreviewScreenshot,
                             let deadline = Instant::now() + Duration::from_secs(18);
                             let mut exited = false;
                             let mut found_complete_png = false;
+                            let mut wait_err: Option<String> = None;
 
                             while Instant::now() < deadline {
                                 // Return immediately once Chromium finishes flushing a valid PNG
@@ -1010,7 +1011,7 @@ pub async fn capture_headless_screenshot(url: &str) -> Result<PreviewScreenshot,
                                         std::thread::sleep(Duration::from_millis(120));
                                     }
                                     Err(err) => {
-                                        last_err = format!("Preview process error ({}): {}", bin, err);
+                                        wait_err = Some(format!("Preview process error ({}): {}", bin, err));
                                         break;
                                     }
                                 }
@@ -1030,10 +1031,12 @@ pub async fn capture_headless_screenshot(url: &str) -> Result<PreviewScreenshot,
                                 }
                             }
 
-                            last_err = format!(
-                                "Browser ({}, {}) finished without saving preview PNG.",
-                                bin, headless_flag
-                            );
+                            last_err = wait_err.unwrap_or_else(|| {
+                                format!(
+                                    "Browser ({}, {}) finished without saving preview PNG.",
+                                    bin, headless_flag
+                                )
+                            });
                         }
                         Err(err) => {
                             last_err = format!("Could not launch {}: {}", bin, err);

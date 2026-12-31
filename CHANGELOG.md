@@ -5,6 +5,18 @@ Every project update must add or update its corresponding entry in this file and
 
 ---
 
+## `0.17.1-beta` — WebView2 Windows Build Fix (`E0599` & Warning Cleanup)
+**Type:** Bug Fix  
+**Release Files:** `WeDebug-v0.17.1-setup-x64.exe` · `WeDebug-v0.17.1-portable-x64.exe`
+
+### Fixed
+- **Imported `slint::ComponentHandle` in `wedebug-native/src/core/webview2_host.rs`**: Resolved `E0599: no method named window found for reference &MainWindow`.
+- **Updated `wry 0.51.2` Builder Call in `wedebug-native/src/core/webview2_host.rs`**: Replaced `WebViewBuilder::new_with_web_context(&mut web_context)` with `WebViewBuilder::with_web_context(&mut web_context)`.
+- **Cleared `unused_assignments` Warning in `wedebug-native/src/core/cdp.rs`**: Preserved `try_wait` errors via `wait_err` instead of overwriting `last_err` unread.
+- **Version Sync**: Bumped version **`0.17.1-beta`** across all active files and EXE filenames.
+
+---
+
 ## `0.17.0-beta` — Embedded Windows WebView2 Live Browser & Auto CDP DevTools
 **Type:** New Feature  
 **Release Files:** `WeDebug-v0.17.0-setup-x64.exe` · `WeDebug-v0.17.0-portable-x64.exe`

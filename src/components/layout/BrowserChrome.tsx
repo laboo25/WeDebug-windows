@@ -438,81 +438,82 @@ export function BrowserChrome({
           </button>
         </form>
 
-        {/* CDP Port + Attach CDP Group */}
-        <div className="hidden h-[30px] shrink-0 items-center gap-1.5 rounded-[8px] bg-[var(--fill)] pr-[3px] pl-[10px] md:flex">
-          <label
-            htmlFor="wd-cdp-port"
-            className="text-[12px] text-[var(--muted)] select-none"
-          >
-            Port
-          </label>
-          <input
-            id="wd-cdp-port"
-            type="text"
-            inputMode="numeric"
-            value={cdpPort}
-            onChange={(e) => onCdpPortChange(e.target.value.replace(/[^\d]/g, '').slice(0, 5))}
-            aria-label="CDP port"
-            className="wd-tabular w-[42px] bg-transparent text-center text-[12px] text-[var(--text)] focus:outline-none"
-          />
-          <button
-            type="button"
-            onClick={onAttachCdp}
-            className="wd-focus wd-btn-hover inline-flex h-[24px] shrink-0 items-center justify-center rounded-[6px] border border-[var(--line)] bg-[var(--raised)] px-2.5 text-[12px] font-medium text-[var(--text)] transition-[filter] duration-100"
-          >
-            Attach CDP
-          </button>
-        </div>
+        {/* CDP Port + Attach CDP Group (shown once a page is open or Remote tools active) */}
+        {(hasReport || activeTab.activeModuleId === 'remote') && (
+          <div className="hidden h-[30px] shrink-0 items-center gap-1.5 rounded-[8px] bg-[var(--fill)] pr-[3px] pl-[10px] md:flex">
+            <label
+              htmlFor="wd-cdp-port"
+              className="text-[12px] text-[var(--muted)] select-none"
+            >
+              Port
+            </label>
+            <input
+              id="wd-cdp-port"
+              type="text"
+              inputMode="numeric"
+              value={cdpPort}
+              onChange={(e) => onCdpPortChange(e.target.value.replace(/[^\d]/g, '').slice(0, 5))}
+              aria-label="CDP port"
+              className="wd-tabular w-[42px] bg-transparent text-center text-[12px] text-[var(--text)] focus:outline-none"
+            />
+            <button
+              type="button"
+              onClick={onAttachCdp}
+              className="wd-focus wd-btn-hover inline-flex h-[24px] shrink-0 items-center justify-center rounded-[6px] border border-[var(--line)] bg-[var(--raised)] px-2.5 text-[12px] font-medium text-[var(--text)] transition-[filter] duration-100"
+            >
+              Attach CDP
+            </button>
+          </div>
+        )}
 
-        {/* Segmented Control: Pick | Split | Popup */}
-        <div
-          role="group"
-          aria-label="Inspect layout mode"
-          className="hidden h-[30px] shrink-0 items-center gap-0.5 rounded-[8px] bg-[var(--fill)] p-[3px] lg:flex"
-        >
-          <button
-            type="button"
-            onClick={onTogglePickMode}
-            disabled={!hasReport}
-            aria-pressed={isPickMode}
-            title="Pick Element (Alt+I)"
-            className={`wd-focus inline-flex h-[24px] items-center rounded-[6px] px-2.5 text-[12px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-45 ${
-              isPickMode
-                ? 'bg-[var(--raised)] font-semibold text-[var(--text)]'
-                : 'text-[var(--muted)] hover:text-[var(--text)]'
-            }`}
+        {/* Segmented Control: Pick | Split | Popup (shown when a report is loaded) */}
+        {hasReport && (
+          <div
+            role="group"
+            aria-label="Inspect layout mode"
+            className="hidden h-[30px] shrink-0 items-center gap-0.5 rounded-[8px] bg-[var(--fill)] p-[3px] lg:flex"
           >
-            Pick
-          </button>
-          <button
-            type="button"
-            onClick={() => onChangeLayoutMode(layoutMode === 'split' ? 'standard' : 'split')}
-            disabled={!hasReport}
-            aria-pressed={layoutMode === 'split'}
-            title="Split view (Preview + Inspector)"
-            className={`wd-focus inline-flex h-[24px] items-center rounded-[6px] px-2.5 text-[12px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-45 ${
-              layoutMode === 'split'
-                ? 'bg-[var(--raised)] font-semibold text-[var(--text)]'
-                : 'text-[var(--muted)] hover:text-[var(--text)]'
-            }`}
-          >
-            Split
-          </button>
-          <button
-            type="button"
-            onClick={() => onChangeLayoutMode(layoutMode === 'floating' ? 'standard' : 'floating')}
-            disabled={!hasReport}
-            aria-pressed={layoutMode === 'floating'}
-            title="Open inspector in a relative popup modal"
-            className={`wd-focus inline-flex h-[24px] items-center rounded-[6px] px-2.5 text-[12px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-45 ${
-              layoutMode === 'floating'
-                ? 'bg-[var(--raised)] font-semibold text-[var(--text)]'
-                : 'text-[var(--muted)] hover:text-[var(--text)]'
-            }`}
-          >
-            Popup
-          </button>
-        </div>
+            <button
+              type="button"
+              onClick={onTogglePickMode}
+              aria-pressed={isPickMode}
+              title="Pick Element (Alt+I)"
+              className={`wd-focus inline-flex h-[24px] items-center rounded-[6px] px-2.5 text-[12px] font-medium transition-colors ${
+                isPickMode
+                  ? 'bg-[var(--raised)] font-semibold text-[var(--text)]'
+                  : 'text-[var(--muted)] hover:text-[var(--text)]'
+              }`}
+            >
+              Pick
+            </button>
+            <button
+              type="button"
+              onClick={() => onChangeLayoutMode(layoutMode === 'split' ? 'standard' : 'split')}
+              aria-pressed={layoutMode === 'split'}
+              title="Split view (Preview + Inspector)"
+              className={`wd-focus inline-flex h-[24px] items-center rounded-[6px] px-2.5 text-[12px] font-medium transition-colors ${
+                layoutMode === 'split'
+                  ? 'bg-[var(--raised)] font-semibold text-[var(--text)]'
+                  : 'text-[var(--muted)] hover:text-[var(--text)]'
+              }`}
+            >
+              Split
+            </button>
+            <button
+              type="button"
+              onClick={() => onChangeLayoutMode(layoutMode === 'floating' ? 'standard' : 'floating')}
+              aria-pressed={layoutMode === 'floating'}
+              title="Open inspector in a relative popup modal"
+              className={`wd-focus inline-flex h-[24px] items-center rounded-[6px] px-2.5 text-[12px] font-medium transition-colors ${
+                layoutMode === 'floating'
+                  ? 'bg-[var(--raised)] font-semibold text-[var(--text)]'
+                  : 'text-[var(--muted)] hover:text-[var(--text)]'
+              }`}
+            >
+              Popup
+            </button>
+          </div>
+        )}
 
         {/* Utility Icons: Theme + Download + Settings */}
         <div ref={settingsRef} className="relative flex shrink-0 items-center gap-0.5">
@@ -522,13 +523,14 @@ export function BrowserChrome({
             onClick={onToggleTheme}
             className="text-[var(--text)]"
           />
-          <ToolbarIconButton
-            icon="download"
-            label="Export report JSON"
-            onClick={onExportJson}
-            disabled={!hasReport}
-            className="text-[var(--text)]"
-          />
+          {hasReport && (
+            <ToolbarIconButton
+              icon="download"
+              label="Export report JSON"
+              onClick={onExportJson}
+              className="text-[var(--text)]"
+            />
+          )}
           <button
             type="button"
             onClick={() => setSettingsOpen((prev) => !prev)}

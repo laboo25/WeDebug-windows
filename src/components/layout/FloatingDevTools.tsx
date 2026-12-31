@@ -8,8 +8,6 @@ export interface FloatingDevToolsProps {
   icon?: IconName;
   navMode: NavLayoutMode;
   containerRef: RefObject<HTMLElement | null>;
-  isPickMode: boolean;
-  onTogglePickMode: () => void;
   onDockSplit: () => void;
   onClose: () => void;
   children: ReactNode;
@@ -33,8 +31,6 @@ export function FloatingDevTools({
   icon = 'overview',
   navMode,
   containerRef,
-  isPickMode,
-  onTogglePickMode,
   onDockSplit,
   onClose,
   children,
@@ -192,21 +188,6 @@ export function FloatingDevTools({
         </div>
 
         <div className="flex shrink-0 items-center gap-1">
-          <button
-            type="button"
-            onClick={onTogglePickMode}
-            title="Pick Element (Alt+I)"
-            aria-label="Toggle pick element mode"
-            aria-pressed={isPickMode}
-            className={`wd-focus inline-flex h-[26px] items-center gap-1 rounded-[6px] px-2 text-[11.5px] font-medium transition-colors ${
-              isPickMode
-                ? 'bg-[var(--primary)] text-white'
-                : 'text-[var(--muted)] hover:bg-[var(--wd-bg-hover)] hover:text-[var(--text)]'
-            }`}
-          >
-            <Icon name="cursor-select" size="xs" />
-            <span className="hidden sm:inline">Pick</span>
-          </button>
           <button
             type="button"
             onClick={onDockSplit}

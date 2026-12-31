@@ -24,6 +24,7 @@ import {
     BrowserTab,
     MetricTile,
     SectionHeading,
+    ToolSubbar,
     KeyValueRow,
     DiagnosticRow,
     ConsoleLineRow,
@@ -43,7 +44,7 @@ export {
 }
 
 export component MainWindow inherits Window {
-    title: "WeDebug — Website Debugger (v0.16.9-beta)";
+    title: "WeDebug — Website Debugger (v0.17.0-beta)";
     icon: @image-url("../assets/app-icon.svg");
     no-frame: true;
     min-width: 720px;
@@ -60,7 +61,7 @@ export component MainWindow inherits Window {
     property <length> header-height: Theme.titlebar-height + Theme.toolbar-height + 1px;
     property <length> content-width: max(0px, root.width - root.side-offset);
     property <length> content-height: max(0px, root.height - root.header-height - Theme.statusbar-height);
-    property <length> dock-width: root.dock-minimized ? 60px : 542px;
+    property <length> dock-width: root.dock-minimized ? 58px : 542px;
     property <length> dock-height: 40px;
     property <bool> is-split-active: root.has-report && !root.is-loading && root.inspect-layout == "split" && !is-compact;
     property <bool> is-popup-modal: root.has-report && !root.is-loading && root.inspector-open && root.inspect-layout == "floating";
@@ -107,10 +108,36 @@ export component MainWindow inherits Window {
         return "Overview";
     }
 
+    // Centralized tool switch helper shared by Sidebar & Floating Bottom Dock
+    function select-tool(id: string) {
+        if (root.has-report) {
+            if (root.is-split-active) {
+                root.active-module = id;
+            } else if (root.is-popup-modal && root.active-module == id) {
+                root.inspector-open = false;
+                root.set-inspect-layout("standard");
+            } else {
+                if (!root.is-popup-modal) {
+                    root.popup-offset-x = 0px;
+                    root.popup-offset-y = 0px;
+                }
+                root.active-module = id;
+                root.inspector-open = true;
+                root.set-inspect-layout("floating");
+            }
+        } else {
+            root.active-module = id;
+        }
+        root.select-module(id);
+        root.sync-webview();
+    }
+
     // Version, layout & active debugger tab state bridged from Rust
-    in property <string> app-version: "0.16.9-beta";
+    in property <string> app-version: "0.17.0-beta";
     in-out property <string> nav-mode: "dock";
     in-out property <bool> settings-open: false;
+    in-out property <bool> webview-active: false;
+    in-out property <bool> show-remote-setup: false;
     in-out property <bool> reload-menu-open: false;
     in-out property <bool> reload-holding: false;
     in-out property <bool> reload-hold-fired: false;
@@ -229,6 +256,7 @@ export component MainWindow inherits Window {
     callback capture-preview();
     callback open-app-preview();
     callback pick-preview-point(float, float);
+    callback sync-webview();
 
     // Root Shell: flat 2-column layout (Sidebar 220px | Header + Content + Status Bar)
     Rectangle {
@@ -318,37 +346,37 @@ export component MainWindow inherits Window {
                                 label: "Overview";
                                 icon-commands: RemixIcons.overview;
                                 active: root.nav-highlighted && root.active-module == "overview";
-                                clicked => { if (root.has-report) { if (root.is-split-active) { root.active-module = "overview"; } else if (root.is-popup-modal && root.active-module == "overview") { root.inspector-open = false; root.set-inspect-layout("standard"); } else { root.active-module = "overview"; root.inspector-open = true; root.set-inspect-layout("floating"); } } else { root.active-module = "overview"; } root.select-module("overview"); }
+                                clicked => { root.select-tool("overview"); }
                             }
                             SidebarItem {
                                 label: "Elements";
                                 icon-commands: RemixIcons.elements;
                                 active: root.nav-highlighted && root.active-module == "elements";
-                                clicked => { if (root.has-report) { if (root.is-split-active) { root.active-module = "elements"; } else if (root.is-popup-modal && root.active-module == "elements") { root.inspector-open = false; root.set-inspect-layout("standard"); } else { root.active-module = "elements"; root.inspector-open = true; root.set-inspect-layout("floating"); } } else { root.active-module = "elements"; } root.select-module("elements"); }
+                                clicked => { root.select-tool("elements"); }
                             }
                             SidebarItem {
                                 label: "Console";
                                 icon-commands: RemixIcons.console;
                                 active: root.nav-highlighted && root.active-module == "console";
-                                clicked => { if (root.has-report) { if (root.is-split-active) { root.active-module = "console"; } else if (root.is-popup-modal && root.active-module == "console") { root.inspector-open = false; root.set-inspect-layout("standard"); } else { root.active-module = "console"; root.inspector-open = true; root.set-inspect-layout("floating"); } } else { root.active-module = "console"; } root.select-module("console"); }
+                                clicked => { root.select-tool("console"); }
                             }
                             SidebarItem {
                                 label: "Network";
                                 icon-commands: RemixIcons.network;
                                 active: root.nav-highlighted && root.active-module == "network";
-                                clicked => { if (root.has-report) { if (root.is-split-active) { root.active-module = "network"; } else if (root.is-popup-modal && root.active-module == "network") { root.inspector-open = false; root.set-inspect-layout("standard"); } else { root.active-module = "network"; root.inspector-open = true; root.set-inspect-layout("floating"); } } else { root.active-module = "network"; } root.select-module("network"); }
+                                clicked => { root.select-tool("network"); }
                             }
                             SidebarItem {
                                 label: "Cookies";
                                 icon-commands: RemixIcons.cookies;
                                 active: root.nav-highlighted && root.active-module == "cookies";
-                                clicked => { if (root.has-report) { if (root.is-split-active) { root.active-module = "cookies"; } else if (root.is-popup-modal && root.active-module == "cookies") { root.inspector-open = false; root.set-inspect-layout("standard"); } else { root.active-module = "cookies"; root.inspector-open = true; root.set-inspect-layout("floating"); } } else { root.active-module = "cookies"; } root.select-module("cookies"); }
+                                clicked => { root.select-tool("cookies"); }
                             }
                             SidebarItem {
                                 label: "Storage";
                                 icon-commands: RemixIcons.storage;
                                 active: root.nav-highlighted && root.active-module == "storage";
-                                clicked => { if (root.has-report) { if (root.is-split-active) { root.active-module = "storage"; } else if (root.is-popup-modal && root.active-module == "storage") { root.inspector-open = false; root.set-inspect-layout("standard"); } else { root.active-module = "storage"; root.inspector-open = true; root.set-inspect-layout("floating"); } } else { root.active-module = "storage"; } root.select-module("storage"); }
+                                clicked => { root.select-tool("storage"); }
                             }
 
                             SidebarGroupLabel { label: "Analyze"; }
@@ -356,19 +384,19 @@ export component MainWindow inherits Window {
                                 label: "Diagnostics";
                                 icon-commands: RemixIcons.diagnostics;
                                 active: root.nav-highlighted && root.active-module == "diagnostics";
-                                clicked => { if (root.has-report) { if (root.is-split-active) { root.active-module = "diagnostics"; } else if (root.is-popup-modal && root.active-module == "diagnostics") { root.inspector-open = false; root.set-inspect-layout("standard"); } else { root.active-module = "diagnostics"; root.inspector-open = true; root.set-inspect-layout("floating"); } } else { root.active-module = "diagnostics"; } root.select-module("diagnostics"); }
+                                clicked => { root.select-tool("diagnostics"); }
                             }
                             SidebarItem {
                                 label: "Assets & Links";
                                 icon-commands: RemixIcons.assets;
                                 active: root.nav-highlighted && root.active-module == "assets";
-                                clicked => { if (root.has-report) { if (root.is-split-active) { root.active-module = "assets"; } else if (root.is-popup-modal && root.active-module == "assets") { root.inspector-open = false; root.set-inspect-layout("standard"); } else { root.active-module = "assets"; root.inspector-open = true; root.set-inspect-layout("floating"); } } else { root.active-module = "assets"; } root.select-module("assets"); }
+                                clicked => { root.select-tool("assets"); }
                             }
                             SidebarItem {
                                 label: "Performance";
                                 icon-commands: RemixIcons.performance;
                                 active: root.nav-highlighted && root.active-module == "performance";
-                                clicked => { if (root.has-report) { if (root.is-split-active) { root.active-module = "performance"; } else if (root.is-popup-modal && root.active-module == "performance") { root.inspector-open = false; root.set-inspect-layout("standard"); } else { root.active-module = "performance"; root.inspector-open = true; root.set-inspect-layout("floating"); } } else { root.active-module = "performance"; } root.select-module("performance"); }
+                                clicked => { root.select-tool("performance"); }
                             }
 
                             SidebarGroupLabel { label: "Toolkits"; }
@@ -376,19 +404,19 @@ export component MainWindow inherits Window {
                                 label: "React Toolkit";
                                 icon-commands: RemixIcons.react-toolkit;
                                 active: root.nav-highlighted && root.active-module == "react-toolkit";
-                                clicked => { if (root.has-report) { if (root.is-split-active) { root.active-module = "react-toolkit"; } else if (root.is-popup-modal && root.active-module == "react-toolkit") { root.inspector-open = false; root.set-inspect-layout("standard"); } else { root.active-module = "react-toolkit"; root.inspector-open = true; root.set-inspect-layout("floating"); } } else { root.active-module = "react-toolkit"; } root.select-module("react-toolkit"); }
+                                clicked => { root.select-tool("react-toolkit"); }
                             }
                             SidebarItem {
                                 label: "Redux Toolkit";
                                 icon-commands: RemixIcons.redux-toolkit;
                                 active: root.nav-highlighted && root.active-module == "redux-toolkit";
-                                clicked => { if (root.has-report) { if (root.is-split-active) { root.active-module = "redux-toolkit"; } else if (root.is-popup-modal && root.active-module == "redux-toolkit") { root.inspector-open = false; root.set-inspect-layout("standard"); } else { root.active-module = "redux-toolkit"; root.inspector-open = true; root.set-inspect-layout("floating"); } } else { root.active-module = "redux-toolkit"; } root.select-module("redux-toolkit"); }
+                                clicked => { root.select-tool("redux-toolkit"); }
                             }
                             SidebarItem {
                                 label: "Lightroom Tools";
                                 icon-commands: RemixIcons.lightroom-tools;
                                 active: root.nav-highlighted && root.active-module == "lightroom-tools";
-                                clicked => { if (root.has-report) { if (root.is-split-active) { root.active-module = "lightroom-tools"; } else if (root.is-popup-modal && root.active-module == "lightroom-tools") { root.inspector-open = false; root.set-inspect-layout("standard"); } else { root.active-module = "lightroom-tools"; root.inspector-open = true; root.set-inspect-layout("floating"); } } else { root.active-module = "lightroom-tools"; } root.select-module("lightroom-tools"); }
+                                clicked => { root.select-tool("lightroom-tools"); }
                             }
 
                             SidebarGroupLabel { label: "Connect"; }
@@ -396,13 +424,13 @@ export component MainWindow inherits Window {
                                 label: "Server & Runtime";
                                 icon-commands: RemixIcons.server-debug;
                                 active: root.nav-highlighted && root.active-module == "server-debug";
-                                clicked => { if (root.has-report) { if (root.is-split-active) { root.active-module = "server-debug"; } else if (root.is-popup-modal && root.active-module == "server-debug") { root.inspector-open = false; root.set-inspect-layout("standard"); } else { root.active-module = "server-debug"; root.inspector-open = true; root.set-inspect-layout("floating"); } } else { root.active-module = "server-debug"; } root.select-module("server-debug"); }
+                                clicked => { root.select-tool("server-debug"); }
                             }
                             SidebarItem {
                                 label: "Remote";
                                 icon-commands: RemixIcons.remote;
                                 active: root.nav-highlighted && root.active-module == "remote";
-                                clicked => { if (root.has-report) { if (root.is-split-active) { root.active-module = "remote"; } else if (root.is-popup-modal && root.active-module == "remote") { root.inspector-open = false; root.set-inspect-layout("standard"); } else { root.active-module = "remote"; root.inspector-open = true; root.set-inspect-layout("floating"); } } else { root.active-module = "remote"; } root.select-module("remote"); }
+                                clicked => { root.select-tool("remote"); }
                             }
                         }
                     }
@@ -652,6 +680,7 @@ export component MainWindow inherits Window {
                                                 root.reload-holding = false;
                                                 root.reload-hold-fired = true;
                                                 root.reload-menu-open = false;
+                                                root.sync-webview();
                                                 root.hard-reload-tab();
                                             }
                                         }
@@ -669,6 +698,7 @@ export component MainWindow inherits Window {
                                                         root.reload-holding = false;
                                                         root.reload-hold-fired = false;
                                                         root.reload-menu-open = !root.reload-menu-open;
+                                                        root.sync-webview();
                                                     } else if (ev.button == PointerEventButton.left) {
                                                         root.reload-hold-fired = false;
                                                         root.reload-holding = true;
@@ -680,6 +710,7 @@ export component MainWindow inherits Window {
                                                             root.reload-hold-fired = false;
                                                         } else {
                                                             root.reload-menu-open = false;
+                                                            root.sync-webview();
                                                             root.reload-tab();
                                                         }
                                                     }
@@ -793,8 +824,8 @@ export component MainWindow inherits Window {
                                     }
                                 }
 
-                                // CDP Group: Port + port input + Attach CDP (raised)
-                                if !is-compact: VerticalLayout {
+                                // CDP Group (shown only when a page/remote tool is active or CDP is linked)
+                                if !is-compact && (!root.is-home-view || root.cdp-status != ""): VerticalLayout {
                                     horizontal-stretch: 0;
                                     alignment: center;
 
@@ -863,7 +894,7 @@ export component MainWindow inherits Window {
                                 }
 
                                 // Segmented Control: Pick | Split | Float
-                                if !is-compact: VerticalLayout {
+                                if !is-compact && root.has-report: VerticalLayout {
                                     horizontal-stretch: 0;
                                     alignment: center;
 
@@ -935,11 +966,10 @@ export component MainWindow inherits Window {
                                         clicked => { root.toggle-theme(); }
                                     }
 
-                                    BrowserIconButton {
+                                    if root.has-report: BrowserIconButton {
                                         icon-commands: RemixIcons.download;
                                         icon-size: 16px;
                                         icon-tint: Theme.text-primary;
-                                        enabled: root.has-report;
                                         clicked => { root.export-json(); }
                                     }
 
@@ -948,7 +978,10 @@ export component MainWindow inherits Window {
                                         icon-size: 16px;
                                         icon-tint: root.settings-open ? Theme.accent-blue : Theme.text-primary;
                                         active: root.settings-open;
-                                        clicked => { root.settings-open = !root.settings-open; }
+                                        clicked => {
+                                            root.settings-open = !root.settings-open;
+                                            root.sync-webview();
+                                        }
                                     }
                                 }
                             }
@@ -1039,7 +1072,7 @@ export component MainWindow inherits Window {
                                             VerticalLayout {
                                                 alignment: center;
                                                 horizontal-stretch: 1;
-                                                if root.preview-mode == "web" && root.has-preview-image && root.preview-note != "": Text {
+                                                if root.preview-mode == "web" && (root.has-preview-image || root.webview-active) && root.preview-note != "": Text {
                                                     text: root.preview-note;
                                                     horizontal-stretch: 1;
                                                     font-family: Theme.font-mono;
@@ -1115,7 +1148,12 @@ export component MainWindow inherits Window {
                                 padding: 0px;
                                 spacing: 0px;
 
-                                if root.has-preview-image: Rectangle {
+                                if root.webview-active: Rectangle {
+                                    vertical-stretch: 1;
+                                    background: Theme.bg-canvas;
+                                }
+
+                                if !root.webview-active && root.has-preview-image: Rectangle {
                                     vertical-stretch: 1;
                                     background: Theme.bg-canvas;
                                     clip: true;
@@ -1137,7 +1175,7 @@ export component MainWindow inherits Window {
                                     }
                                 }
 
-                                if !root.has-preview-image: Rectangle {
+                                if !root.webview-active && !root.has-preview-image: Rectangle {
                                     vertical-stretch: 1;
                                     background: Theme.bg-canvas;
                                     border-width: 1px;
@@ -1244,133 +1282,64 @@ export component MainWindow inherits Window {
                                     padding-bottom: (root.nav-mode == "dock" && !root.is-split-active) ? 76px : Theme.space-lg;
                                     spacing: Theme.space-md;
 
-                                    // Browser-like Instant Page Preview Header
+                                    // Slim Single-Line DOM Summary Strip (no duplicate buttons — controls live in bar above)
                                     Rectangle {
                                         vertical-stretch: 0;
+                                        height: 40px;
                                         background: Theme.bg-bar;
                                         border-width: 1px;
                                         border-color: Theme.border-line;
-                                        border-radius: Theme.radius-lg;
+                                        border-radius: Theme.radius-md;
 
                                         HorizontalLayout {
-                                            padding: Theme.space-md;
-                                            spacing: Theme.space-md;
+                                            padding-left: 12px;
+                                            padding-right: 12px;
+                                            spacing: 10px;
+                                            alignment: stretch;
 
                                             VerticalLayout {
                                                 alignment: center;
                                                 horizontal-stretch: 0;
-                                                Rectangle {
-                                                    width: 40px;
-                                                    height: 40px;
-                                                    border-radius: 10px;
-                                                    background: Theme.bg-canvas;
-                                                    border-width: 1px;
-                                                    border-color: Theme.border-line;
-
-                                                    HorizontalLayout {
-                                                        alignment: center;
-                                                        VerticalLayout {
-                                                            alignment: center;
-                                                            RemixIcon {
-                                                                icon-commands: RemixIcons.globe;
-                                                                icon-size: 18px;
-                                                                tint: Theme.accent-blue;
-                                                            }
-                                                        }
-                                                    }
+                                                RemixIcon {
+                                                    icon-commands: RemixIcons.globe;
+                                                    icon-size: 14px;
+                                                    tint: Theme.accent-blue;
                                                 }
                                             }
 
-                                            VerticalLayout {
+                                            Text {
+                                                text: root.page-title != "" ? root.page-title : root.final-url;
+                                                font-family: Theme.font-sans;
+                                                font-size: Theme.font-base;
+                                                font-weight: 600;
+                                                color: Theme.text-primary;
+                                                vertical-alignment: center;
                                                 horizontal-stretch: 1;
-                                                alignment: center;
-                                                spacing: 3px;
-
-                                                Text {
-                                                    text: root.page-title != "" ? root.page-title : root.final-url;
-                                                    font-family: Theme.font-sans;
-                                                    font-size: 17px;
-                                                    font-weight: 700;
-                                                    color: Theme.text-primary;
-                                                    overflow: elide;
-                                                }
-
-                                                HorizontalLayout {
-                                                    spacing: 10px;
-                                                    alignment: start;
-
-                                                    Text {
-                                                        text: root.final-url;
-                                                        font-family: Theme.font-mono;
-                                                        font-size: Theme.font-xs;
-                                                        color: Theme.text-muted;
-                                                        overflow: elide;
-                                                        vertical-alignment: center;
-                                                    }
-
-                                                    Text {
-                                                        text: root.metric-status + " · " + root.metric-ttfb + " · " + root.metric-size + " · " + root.metric-elements + " nodes";
-                                                        font-family: Theme.font-mono;
-                                                        font-size: Theme.font-xs;
-                                                        font-weight: 600;
-                                                        color: root.status-code >= 500 ? Theme.status-error
-                                                            : root.status-code >= 400 ? Theme.status-warn
-                                                            : Theme.status-ok;
-                                                        vertical-alignment: center;
-                                                    }
-                                                }
+                                                overflow: elide;
                                             }
 
-                                            VerticalLayout {
-                                                alignment: center;
+                                            Text {
+                                                text: root.metric-status + " · " + root.metric-ttfb + " · " + root.metric-size + " · " + root.metric-elements + " nodes";
+                                                font-family: Theme.font-mono;
+                                                font-size: Theme.font-xs;
+                                                font-weight: 500;
+                                                color: root.status-code >= 500 ? Theme.status-error
+                                                    : root.status-code >= 400 ? Theme.status-warn
+                                                    : Theme.status-ok;
+                                                vertical-alignment: center;
                                                 horizontal-stretch: 0;
-                                                HorizontalLayout {
-                                                    spacing: 6px;
-                                                    ActionButton {
-                                                        label: "Open Live Window";
-                                                        icon-commands: RemixIcons.external-link;
-                                                        height: 28px;
-                                                        min-width: 126px;
-                                                        primary: true;
-                                                        clicked => { root.open-app-preview(); }
-                                                    }
-                                                    ActionButton {
-                                                        label: "Capture Screen";
-                                                        icon-commands: RemixIcons.eye;
-                                                        height: 28px;
-                                                        min-width: 112px;
-                                                        raised: true;
-                                                        clicked => {
-                                                            root.preview-mode = "web";
-                                                            root.set-preview-mode("web");
-                                                            root.capture-preview();
-                                                        }
-                                                    }
-                                                }
                                             }
                                         }
                                     }
 
-                                    // Interactive Page Structure (click any element to open Elements popup)
+                                    // Interactive DOM Tree (click any element to open Elements popup)
                                     Rectangle {
                                         vertical-stretch: 0;
                                         background: transparent;
 
                                         VerticalLayout {
                                             alignment: start;
-                                            spacing: 2px;
-
-                                            HorizontalLayout {
-                                                padding-bottom: 6px;
-                                                alignment: space-between;
-                                                Text {
-                                                    text: "Interactive Page Structure · Click any element to inspect in Popup Modal, or pick any tool on the bottom bar.";
-                                                    font-family: Theme.font-sans;
-                                                    font-size: Theme.font-xs;
-                                                    color: Theme.text-muted;
-                                                    vertical-alignment: center;
-                                                }
-                                            }
+                                            spacing: 1px;
 
                                             for node in root.element-nodes: Rectangle {
                                                 min-height: 30px;
@@ -1546,8 +1515,8 @@ export component MainWindow inherits Window {
 
                                     HorizontalLayout {
                                         horizontal-stretch: 1;
+                                        min-width: 0px;
                                         spacing: 6px;
-                                        alignment: start;
 
                                         Text {
                                             text: root.active-tool-label(root.active-module);
@@ -1556,7 +1525,7 @@ export component MainWindow inherits Window {
                                             font-weight: 600;
                                             color: Theme.text-primary;
                                             vertical-alignment: center;
-                                            overflow: elide;
+                                            horizontal-stretch: 0;
                                         }
 
                                         if root.final-url != "": Text {
@@ -1657,6 +1626,7 @@ export component MainWindow inherits Window {
                                                 label: "Popup";
                                                 height: 26px;
                                                 min-width: 58px;
+                                                raised: true;
                                                 clicked => {
                                                     root.inspector-open = true;
                                                     root.set-inspect-layout("floating");
@@ -1685,49 +1655,63 @@ export component MainWindow inherits Window {
 
                             if !(root.is-popup-modal && root.float-collapsed): VerticalLayout {
                                 vertical-stretch: 1;
-                                padding-top: (root.is-popup-modal || root.is-split-active || is-compact) ? Theme.space-md : Theme.space-xl;
-                                padding-bottom: (!root.is-popup-modal && !root.is-split-active && root.nav-mode == "dock")
-                                    ? 88px
-                                    : ((root.is-popup-modal || root.is-split-active || is-compact) ? Theme.space-md : Theme.space-xl);
-                                padding-right: (root.is-popup-modal || root.is-split-active || is-compact) ? Theme.space-md : Theme.space-xl;
-                                padding-left: (root.is-popup-modal || root.is-split-active || is-compact) ? Theme.space-md : Theme.space-xl;
-                                spacing: (root.is-popup-modal || root.is-split-active || is-compact) ? Theme.space-md : Theme.space-lg;
+                                padding: 0px;
+                                spacing: 0px;
 
-                        // Error Banner with Retry
+                        // Error Banner with Retry (flat hairline strip)
                         if root.error-message != "": Rectangle {
-                            background: Theme.bg-fill;
-                            border-width: 1px;
-                            border-color: Theme.status-error;
-                            border-radius: Theme.radius-lg;
-                            min-height: 44px;
+                            vertical-stretch: 0;
+                            background: Theme.console-error-bg;
+                            min-height: 36px;
 
-                            HorizontalLayout {
-                                padding: Theme.space-md;
-                                spacing: Theme.space-md;
+                            VerticalLayout {
+                                spacing: 0px;
 
-                                Text {
-                                    text: "Error";
-                                    font-weight: 600;
-                                    font-size: Theme.font-sm;
-                                    color: Theme.status-error;
-                                    vertical-alignment: center;
+                                HorizontalLayout {
+                                    padding-left: 12px;
+                                    padding-right: 10px;
+                                    padding-top: 6px;
+                                    padding-bottom: 6px;
+                                    spacing: 10px;
+                                    alignment: stretch;
+
+                                    VerticalLayout {
+                                        alignment: center;
+                                        horizontal-stretch: 0;
+                                        RemixIcon {
+                                            icon-commands: RemixIcons.error;
+                                            icon-size: 13px;
+                                            tint: Theme.status-error;
+                                        }
+                                    }
+
+                                    Text {
+                                        text: root.error-message;
+                                        font-family: Theme.font-sans;
+                                        font-size: Theme.font-sm;
+                                        color: Theme.text-primary;
+                                        wrap: word-wrap;
+                                        vertical-alignment: center;
+                                        horizontal-stretch: 1;
+                                    }
+
+                                    VerticalLayout {
+                                        alignment: center;
+                                        horizontal-stretch: 0;
+                                        ActionButton {
+                                            label: "Retry";
+                                            height: 24px;
+                                            min-width: 56px;
+                                            raised: true;
+                                            clicked => { root.reload-tab(); }
+                                        }
+                                    }
                                 }
 
-                                Text {
-                                    text: root.error-message;
-                                    font-size: Theme.font-sm;
-                                    color: Theme.text-primary;
-                                    wrap: word-wrap;
-                                    vertical-alignment: center;
-                                    horizontal-stretch: 1;
-                                }
-
-                                ActionButton {
-                                    label: "Retry";
-                                    height: 26px;
-                                    min-width: 60px;
-                                    raised: true;
-                                    clicked => { root.reload-tab(); }
+                                Rectangle {
+                                    height: 1px;
+                                    vertical-stretch: 0;
+                                    background: Theme.border-line;
                                 }
                             }
                         }
@@ -1905,20 +1889,21 @@ export component MainWindow inherits Window {
                             }
                         }
 
-                        // Clickable Summary Metric Strip (shown on Overview in popup/split views, or full standard view)
+                        // Clickable Summary Metric Strip (shown only on Overview)
                         if root.has-report && !root.is-loading && ((!root.is-popup-modal && !root.is-split-active) || root.active-module == "overview"): Rectangle {
-                            min-height: is-compact ? 104px : 52px;
+                            min-height: is-compact ? 96px : 48px;
                             vertical-stretch: 0;
                             background: Theme.bg-canvas;
-                            border-width: 1px;
-                            border-color: Theme.border-line;
-                            border-radius: Theme.radius-lg;
 
                             VerticalLayout {
-                                padding: 3px;
+                                spacing: 0px;
 
                                 if !is-compact: HorizontalLayout {
-                                    spacing: Theme.space-xs;
+                                    padding-left: 6px;
+                                    padding-right: 6px;
+                                    padding-top: 3px;
+                                    padding-bottom: 3px;
+                                    spacing: 2px;
 
                                     MetricTile {
                                         label: "Status";
@@ -2021,10 +2006,16 @@ export component MainWindow inherits Window {
                                         }
                                     }
                                 }
+
+                                Rectangle {
+                                    height: 1px;
+                                    vertical-stretch: 0;
+                                    background: Theme.border-line;
+                                }
                             }
                         }
 
-                        // Active DevTools Module Panel (Remote works without a loaded URL report)
+                        // Active DevTools Module Panel (flat edge-to-edge hairline layout; zero duplicate titles)
                         if (root.has-report || root.active-module == "remote") && !root.is-loading: Rectangle {
                             vertical-stretch: 1;
                             background: transparent;
@@ -2032,16 +2023,12 @@ export component MainWindow inherits Window {
                             ScrollView {
                                 VerticalLayout {
                                     alignment: start;
-                                    padding-top: Theme.space-xs;
-                                    spacing: Theme.space-md;
+                                    padding: 0px;
+                                    spacing: 0px;
 
                                     if root.active-module == "overview": VerticalLayout {
                                         alignment: start;
-                                        spacing: Theme.space-sm;
-                                        SectionHeading {
-                                            title: root.page-title != "" ? root.page-title : "Document Overview";
-                                            subtitle: root.final-url;
-                                        }
+                                        spacing: 0px;
                                         for row in root.overview-items: KeyValueRow {
                                             key-text: row.key;
                                             value-text: row.value;
@@ -2052,23 +2039,21 @@ export component MainWindow inherits Window {
 
                                     if root.active-module == "elements": VerticalLayout {
                                         alignment: start;
-                                        spacing: Theme.space-sm;
-                                        HorizontalLayout {
-                                            alignment: space-between;
-                                            spacing: Theme.space-md;
-                                            SectionHeading {
-                                                horizontal-stretch: 1;
-                                                title: "Elements & DOM Outline";
-                                                subtitle: "Click any node below (or inside Split/Popup preview) to inspect its selector.";
-                                            }
+                                        spacing: 0px;
+
+                                        ToolSubbar {
+                                            meta: root.element-nodes.length > 0
+                                                ? (root.element-nodes.length + " nodes")
+                                                : (root.elements-items.length + " entries");
+
                                             VerticalLayout {
                                                 alignment: center;
                                                 horizontal-stretch: 0;
                                                 ActionButton {
-                                                    label: root.is-cdp-pick-busy ? "Click in Browser..." : "Pick (CDP)";
+                                                    label: root.is-cdp-pick-busy ? "Click in browser..." : "Pick (CDP)";
                                                     icon-commands: RemixIcons.cursor-select;
-                                                    height: 28px;
-                                                    min-width: 108px;
+                                                    height: 24px;
+                                                    min-width: 98px;
                                                     primary: root.is-cdp-pick-busy;
                                                     enabled: !root.is-cdp-pick-busy;
                                                     clicked => { root.pick-element-cdp(); }
@@ -2077,80 +2062,106 @@ export component MainWindow inherits Window {
                                         }
 
                                         if root.selected-element-selector != "": Rectangle {
-                                            background: Theme.bg-fill;
-                                            border-width: 1px;
-                                            border-color: Theme.accent-blue;
-                                            border-radius: Theme.radius-md;
+                                            vertical-stretch: 0;
+                                            background: Theme.accent-soft;
+
+                                            Rectangle {
+                                                x: 0px;
+                                                y: 0px;
+                                                width: 3px;
+                                                height: parent.height;
+                                                background: Theme.accent-blue;
+                                            }
 
                                             VerticalLayout {
-                                                padding: Theme.space-sm;
-                                                spacing: 4px;
-                                                HorizontalLayout {
-                                                    alignment: space-between;
-                                                    Text {
-                                                        text: "Selected Element · " + root.selected-element-selector;
-                                                        font-family: Theme.font-mono;
-                                                        font-size: Theme.font-sm;
-                                                        font-weight: 600;
-                                                        color: Theme.accent-blue;
-                                                        vertical-alignment: center;
-                                                        horizontal-stretch: 1;
-                                                        overflow: elide;
-                                                    }
+                                                spacing: 0px;
+
+                                                VerticalLayout {
+                                                    padding-left: 12px;
+                                                    padding-right: 10px;
+                                                    padding-top: 7px;
+                                                    padding-bottom: 7px;
+                                                    spacing: 3px;
+
                                                     HorizontalLayout {
-                                                        horizontal-stretch: 0;
-                                                        spacing: 6px;
-                                                        alignment: end;
+                                                        spacing: 8px;
+                                                        alignment: stretch;
+
+                                                        Text {
+                                                            text: root.selected-element-selector;
+                                                            font-family: Theme.font-mono;
+                                                            font-size: Theme.font-sm;
+                                                            font-weight: 600;
+                                                            color: Theme.accent-blue;
+                                                            vertical-alignment: center;
+                                                            horizontal-stretch: 1;
+                                                            overflow: elide;
+                                                        }
+
                                                         VerticalLayout {
                                                             horizontal-stretch: 0;
                                                             alignment: center;
                                                             ActionButton {
                                                                 label: "Copy";
-                                                                height: 24px;
-                                                                min-width: 52px;
+                                                                height: 22px;
+                                                                min-width: 48px;
                                                                 raised: true;
                                                                 clicked => { root.copy-text(root.selected-element-selector); }
                                                             }
                                                         }
+
                                                         VerticalLayout {
                                                             horizontal-stretch: 0;
                                                             alignment: center;
-                                                            ActionButton {
-                                                                label: "Clear";
-                                                                height: 24px;
-                                                                min-width: 52px;
-                                                                raised: true;
+                                                            BrowserIconButton {
+                                                                icon-commands: RemixIcons.close;
+                                                                icon-size: 12px;
+                                                                button-width: 22px;
+                                                                button-height: 22px;
                                                                 clicked => { root.select-element(-1, "", ""); }
                                                             }
                                                         }
                                                     }
+
+                                                    if root.selected-element-detail != "": Text {
+                                                        text: root.selected-element-detail;
+                                                        font-family: Theme.font-mono;
+                                                        font-size: Theme.font-xs;
+                                                        color: Theme.text-muted;
+                                                        wrap: word-wrap;
+                                                    }
                                                 }
-                                                Text {
-                                                    text: root.selected-element-detail;
-                                                    font-family: Theme.font-mono;
-                                                    font-size: Theme.font-xs;
-                                                    color: Theme.text-muted;
-                                                    wrap: word-wrap;
+
+                                                Rectangle {
+                                                    height: 1px;
+                                                    vertical-stretch: 0;
+                                                    background: Theme.border-line;
                                                 }
                                             }
                                         }
 
                                         if root.element-nodes.length > 0: VerticalLayout {
-                                            spacing: 2px;
+                                            spacing: 0px;
                                             for node in root.element-nodes: Rectangle {
-                                                min-height: 28px;
-                                                border-radius: Theme.radius-sm;
+                                                min-height: 26px;
+                                                vertical-stretch: 0;
                                                 background: node.index == root.selected-element-index
-                                                    ? Theme.bg-sel
-                                                    : (el-touch.has-hover ? Theme.bg-fill : transparent);
-                                                border-width: node.index == root.selected-element-index ? 1px : 0px;
-                                                border-color: Theme.accent-blue;
+                                                    ? Theme.accent-soft
+                                                    : (el-touch.has-hover ? Theme.bg-hover : transparent);
+
+                                                if node.index == root.selected-element-index: Rectangle {
+                                                    x: 0px;
+                                                    y: 0px;
+                                                    width: 2px;
+                                                    height: parent.height;
+                                                    background: Theme.accent-blue;
+                                                }
 
                                                 HorizontalLayout {
-                                                    padding-left: 8px + node.depth * 14px;
-                                                    padding-right: 8px;
-                                                    padding-top: 4px;
-                                                    padding-bottom: 4px;
+                                                    padding-left: 12px + node.depth * 14px;
+                                                    padding-right: 12px;
+                                                    padding-top: 3px;
+                                                    padding-bottom: 3px;
                                                     spacing: 8px;
 
                                                     Text {
@@ -2162,7 +2173,7 @@ export component MainWindow inherits Window {
                                                         vertical-alignment: center;
                                                     }
 
-                                                    Text {
+                                                    if node.attributes != "": Text {
                                                         text: node.attributes;
                                                         font-family: Theme.font-mono;
                                                         font-size: Theme.font-xs;
@@ -2197,7 +2208,7 @@ export component MainWindow inherits Window {
                                         }
 
                                         if root.element-nodes.length == 0: VerticalLayout {
-                                            spacing: Theme.space-xs;
+                                            spacing: 0px;
                                             for row in root.elements-items: KeyValueRow {
                                                 key-text: row.key;
                                                 value-text: row.value;
@@ -2209,71 +2220,64 @@ export component MainWindow inherits Window {
 
                                     if root.active-module == "console": VerticalLayout {
                                         alignment: start;
-                                        spacing: Theme.space-sm;
-                                        HorizontalLayout {
-                                            alignment: space-between;
-                                            spacing: Theme.space-md;
-                                            SectionHeading {
-                                                horizontal-stretch: 1;
-                                                title: "Console";
-                                                subtitle: root.cdp-status != "" ? root.cdp-status : "Live console & script checks";
+                                        spacing: 0px;
+
+                                        ToolSubbar {
+                                            meta: root.cdp-status != "" ? root.cdp-status : (root.console-items.length + " messages");
+
+                                            if root.cdp-status != "": VerticalLayout {
+                                                alignment: center;
+                                                horizontal-stretch: 0;
+                                                ActionButton {
+                                                    label: "Detach";
+                                                    height: 24px;
+                                                    min-width: 56px;
+                                                    clicked => { root.detach-cdp(); }
+                                                }
                                             }
                                             VerticalLayout {
                                                 alignment: center;
                                                 horizontal-stretch: 0;
-                                                HorizontalLayout {
-                                                    horizontal-stretch: 0;
-                                                    spacing: 6px;
-                                                    alignment: end;
-
-                                                    if root.cdp-status != "": ActionButton {
-                                                        label: "Detach";
-                                                        height: 26px;
-                                                        min-width: 60px;
-                                                        clicked => { root.detach-cdp(); }
-                                                    }
-                                                    ActionButton {
-                                                        label: "Copy All";
-                                                        icon-commands: RemixIcons.copy;
-                                                        height: 26px;
-                                                        min-width: 78px;
-                                                        clicked => { root.copy-console(); }
-                                                    }
-                                                    ActionButton {
-                                                        label: "Clear";
-                                                        height: 26px;
-                                                        min-width: 54px;
-                                                        clicked => { root.clear-console(); }
-                                                    }
+                                                ActionButton {
+                                                    label: "Copy All";
+                                                    icon-commands: RemixIcons.copy;
+                                                    height: 24px;
+                                                    min-width: 74px;
+                                                    clicked => { root.copy-console(); }
+                                                }
+                                            }
+                                            VerticalLayout {
+                                                alignment: center;
+                                                horizontal-stretch: 0;
+                                                ActionButton {
+                                                    label: "Clear";
+                                                    height: 24px;
+                                                    min-width: 52px;
+                                                    clicked => { root.clear-console(); }
                                                 }
                                             }
                                         }
 
+                                        for entry in root.console-items: ConsoleLineRow {
+                                            severity: entry.severity;
+                                            code: entry.code;
+                                            message: entry.message;
+                                            detail: entry.detail;
+                                            copy-requested(t) => { root.copy-text(t); }
+                                        }
+
                                         Rectangle {
                                             vertical-stretch: 0;
-                                            border-radius: Theme.radius-md;
-                                            border-width: 1px;
-                                            border-color: Theme.border-line;
+                                            height: 36px;
                                             background: Theme.bg-canvas;
-                                            clip: true;
 
                                             VerticalLayout {
-                                                alignment: start;
                                                 spacing: 0px;
 
-                                                for entry in root.console-items: ConsoleLineRow {
-                                                    severity: entry.severity;
-                                                    code: entry.code;
-                                                    message: entry.message;
-                                                    detail: entry.detail;
-                                                    copy-requested(t) => { root.copy-text(t); }
-                                                }
-
                                                 HorizontalLayout {
-                                                    padding-left: 8px;
-                                                    padding-right: 6px;
-                                                    padding-top: 5px;
-                                                    padding-bottom: 5px;
+                                                    vertical-stretch: 1;
+                                                    padding-left: 10px;
+                                                    padding-right: 10px;
                                                     spacing: 6px;
                                                     alignment: stretch;
 
@@ -2289,7 +2293,6 @@ export component MainWindow inherits Window {
 
                                                     Rectangle {
                                                         horizontal-stretch: 1;
-                                                        height: 26px;
                                                         background: transparent;
                                                         clip: true;
 
@@ -2318,18 +2321,24 @@ export component MainWindow inherits Window {
                                                         }
                                                     }
 
-                                                    VerticalLayout {
+                                                    if root.console-expr != "": VerticalLayout {
                                                         horizontal-stretch: 0;
                                                         alignment: center;
                                                         ActionButton {
                                                             label: root.is-eval-busy ? "..." : "Run";
-                                                            height: 24px;
-                                                            min-width: 52px;
+                                                            height: 22px;
+                                                            min-width: 48px;
                                                             primary: true;
-                                                            enabled: !root.is-eval-busy && root.console-expr != "";
+                                                            enabled: !root.is-eval-busy;
                                                             clicked => { root.eval-cdp(root.console-expr); }
                                                         }
                                                     }
+                                                }
+
+                                                Rectangle {
+                                                    height: 1px;
+                                                    vertical-stretch: 0;
+                                                    background: Theme.border-line;
                                                 }
                                             }
                                         }
@@ -2337,11 +2346,8 @@ export component MainWindow inherits Window {
 
                                     if root.active-module == "network": VerticalLayout {
                                         alignment: start;
-                                        spacing: Theme.space-sm;
-                                        SectionHeading {
-                                            title: "Network & Response Headers";
-                                            subtitle: "Redirects, document & subresource requests, HTTP headers, or live CDP responses.";
-                                        }
+                                        spacing: 0px;
+                                        ToolSubbar { meta: root.network-items.length + " entries"; }
                                         for row in root.network-items: KeyValueRow {
                                             key-text: row.key;
                                             value-text: row.value;
@@ -2352,11 +2358,8 @@ export component MainWindow inherits Window {
 
                                     if root.active-module == "cookies": VerticalLayout {
                                         alignment: start;
-                                        spacing: Theme.space-sm;
-                                        SectionHeading {
-                                            title: "Cookies (Values Redacted)";
-                                            subtitle: "Parsed Set-Cookie security flags or live browser cookie attributes via CDP.";
-                                        }
+                                        spacing: 0px;
+                                        ToolSubbar { meta: root.cookies-items.length + " entries · values redacted"; }
                                         for row in root.cookies-items: KeyValueRow {
                                             key-text: row.key;
                                             value-text: row.value;
@@ -2367,11 +2370,8 @@ export component MainWindow inherits Window {
 
                                     if root.active-module == "storage": VerticalLayout {
                                         alignment: start;
-                                        spacing: Theme.space-sm;
-                                        SectionHeading {
-                                            title: "Storage & Manifest";
-                                            subtitle: "Client storage API references, service worker, manifest, and live CDP key names.";
-                                        }
+                                        spacing: 0px;
+                                        ToolSubbar { meta: root.storage-items.length + " entries"; }
                                         for row in root.storage-items: KeyValueRow {
                                             key-text: row.key;
                                             value-text: row.value;
@@ -2382,11 +2382,8 @@ export component MainWindow inherits Window {
 
                                     if root.active-module == "assets": VerticalLayout {
                                         alignment: start;
-                                        spacing: Theme.space-sm;
-                                        SectionHeading {
-                                            title: "Assets & Links";
-                                            subtitle: "Discovered scripts, stylesheets, images, and hyperlinks.";
-                                        }
+                                        spacing: 0px;
+                                        ToolSubbar { meta: root.asset-items.length + " resources"; }
                                         for asset in root.asset-items: KeyValueRow {
                                             key-text: asset.kind;
                                             value-text: asset.url;
@@ -2397,31 +2394,21 @@ export component MainWindow inherits Window {
 
                                     if root.active-module == "diagnostics": VerticalLayout {
                                         alignment: start;
-                                        spacing: Theme.space-sm;
-                                        SectionHeading {
-                                            title: "Diagnostics & Security Audit";
-                                            subtitle: "Actionable checks covering security headers, SEO, and accessibility.";
-                                        }
-                                        VerticalLayout {
-                                            alignment: start;
-                                            spacing: 0px;
-                                            for diag in root.diagnostic-items: DiagnosticRow {
-                                                severity: diag.severity;
-                                                code: diag.code;
-                                                message: diag.message;
-                                                detail: diag.detail;
-                                                copy-requested(t) => { root.copy-text(t); }
-                                            }
+                                        spacing: 0px;
+                                        ToolSubbar { meta: root.diagnostic-items.length + " checks"; }
+                                        for diag in root.diagnostic-items: DiagnosticRow {
+                                            severity: diag.severity;
+                                            code: diag.code;
+                                            message: diag.message;
+                                            detail: diag.detail;
+                                            copy-requested(t) => { root.copy-text(t); }
                                         }
                                     }
 
                                     if root.active-module == "performance": VerticalLayout {
                                         alignment: start;
-                                        spacing: Theme.space-sm;
-                                        SectionHeading {
-                                            title: "Performance Breakdown";
-                                            subtitle: "Timing, transfer size, compression, and DOM weight metrics.";
-                                        }
+                                        spacing: 0px;
+                                        ToolSubbar { meta: root.performance-items.length + " metrics"; }
                                         for row in root.performance-items: KeyValueRow {
                                             key-text: row.key;
                                             value-text: row.value;
@@ -2432,11 +2419,8 @@ export component MainWindow inherits Window {
 
                                     if root.active-module == "react-toolkit": VerticalLayout {
                                         alignment: start;
-                                        spacing: Theme.space-sm;
-                                        SectionHeading {
-                                            title: "React Toolkit";
-                                            subtitle: "Detected frontend frameworks, SSR/CSR mode, mount roots, and inline scripts.";
-                                        }
+                                        spacing: 0px;
+                                        ToolSubbar { meta: root.react-items.length + " signals"; }
                                         for row in root.react-items: KeyValueRow {
                                             key-text: row.key;
                                             value-text: row.value;
@@ -2447,11 +2431,8 @@ export component MainWindow inherits Window {
 
                                     if root.active-module == "redux-toolkit": VerticalLayout {
                                         alignment: start;
-                                        spacing: Theme.space-sm;
-                                        SectionHeading {
-                                            title: "Redux Toolkit & State";
-                                            subtitle: "Serialized Redux, Next.js, Nuxt, Zustand, Pinia, and Apollo state containers.";
-                                        }
+                                        spacing: 0px;
+                                        ToolSubbar { meta: root.redux-items.length + " containers"; }
                                         for row in root.redux-items: KeyValueRow {
                                             key-text: row.key;
                                             value-text: row.value;
@@ -2462,11 +2443,8 @@ export component MainWindow inherits Window {
 
                                     if root.active-module == "lightroom-tools": VerticalLayout {
                                         alignment: start;
-                                        spacing: Theme.space-sm;
-                                        SectionHeading {
-                                            title: "Lightroom Tools & Media Audit";
-                                            subtitle: "Image loading, layout dimensions, responsive viewport, and color-scheme tokens.";
-                                        }
+                                        spacing: 0px;
+                                        ToolSubbar { meta: root.lightroom-items.length + " checks"; }
                                         for row in root.lightroom-items: KeyValueRow {
                                             key-text: row.key;
                                             value-text: row.value;
@@ -2477,11 +2455,8 @@ export component MainWindow inherits Window {
 
                                     if root.active-module == "server-debug": VerticalLayout {
                                         alignment: start;
-                                        spacing: Theme.space-sm;
-                                        SectionHeading {
-                                            title: "Server & Runtime Debugger";
-                                            subtitle: "Origin server headers, runtime hints, edge CDN, CORS, caching, and cookie flags.";
-                                        }
+                                        spacing: 0px;
+                                        ToolSubbar { meta: root.server-items.length + " headers & hints"; }
                                         for row in root.server-items: KeyValueRow {
                                             key-text: row.key;
                                             value-text: row.value;
@@ -2492,113 +2467,122 @@ export component MainWindow inherits Window {
 
                                     if root.active-module == "remote": VerticalLayout {
                                         alignment: start;
-                                        spacing: Theme.space-md;
+                                        spacing: 0px;
 
-                                        SectionHeading {
-                                            title: "Remote Mobile & Device Debugging";
-                                            subtitle: root.remote-note != "" ? root.remote-note : "Debug Android WebView apps, mobile Chrome, iOS Safari (via proxy), or desktop tabs over 127.0.0.1 CDP.";
+                                        if !root.is-popup-modal && !root.is-split-active: VerticalLayout {
+                                            padding-left: 16px;
+                                            padding-right: 16px;
+                                            padding-top: 16px;
+                                            padding-bottom: 10px;
+                                            SectionHeading {
+                                                title: "Remote Debugging";
+                                                subtitle: "127.0.0.1:" + root.cdp-port;
+                                            }
                                         }
 
-                                        HorizontalLayout {
-                                            spacing: Theme.space-sm;
-                                            alignment: start;
+                                        ToolSubbar {
+                                            meta: root.remote-note != "" ? root.remote-note : ("Port " + root.cdp-port);
 
-                                            ActionButton {
-                                                label: root.is-scan-busy ? "Scanning..." : "Scan Targets";
-                                                height: 32px;
-                                                min-width: 108px;
-                                                corner-radius: Theme.radius-lg;
-                                                primary: true;
-                                                enabled: !root.is-scan-busy;
-                                                clicked => { root.scan-cdp-targets(); }
+                                            VerticalLayout {
+                                                alignment: center;
+                                                horizontal-stretch: 0;
+                                                ActionButton {
+                                                    label: root.is-scan-busy ? "Scanning..." : "Scan";
+                                                    height: 24px;
+                                                    min-width: 58px;
+                                                    primary: true;
+                                                    enabled: !root.is-scan-busy;
+                                                    clicked => { root.scan-cdp-targets(); }
+                                                }
                                             }
-
-                                            ActionButton {
-                                                label: "Check ADB (USB)";
-                                                height: 32px;
-                                                min-width: 124px;
-                                                corner-radius: Theme.radius-lg;
-                                                clicked => { root.check-adb(); }
+                                            VerticalLayout {
+                                                alignment: center;
+                                                horizontal-stretch: 0;
+                                                ActionButton {
+                                                    label: "ADB";
+                                                    height: 24px;
+                                                    min-width: 48px;
+                                                    clicked => { root.check-adb(); }
+                                                }
                                             }
-
-                                            ActionButton {
-                                                label: root.is-cdp-busy ? "Attaching..." : "Quick Attach";
-                                                height: 32px;
-                                                min-width: 108px;
-                                                corner-radius: Theme.radius-lg;
-                                                raised: true;
-                                                enabled: !root.is-cdp-busy;
-                                                clicked => { root.attach-cdp(); }
+                                            VerticalLayout {
+                                                alignment: center;
+                                                horizontal-stretch: 0;
+                                                ActionButton {
+                                                    label: root.is-cdp-busy ? "..." : "Attach";
+                                                    height: 24px;
+                                                    min-width: 58px;
+                                                    raised: true;
+                                                    enabled: !root.is-cdp-busy;
+                                                    clicked => { root.attach-cdp(); }
+                                                }
                                             }
                                         }
 
                                         if root.cdp-targets.length > 0: VerticalLayout {
-                                            spacing: Theme.space-xs;
-                                            Text {
-                                                text: "Discovered Targets (Click Attach to Debug Live)";
-                                                font-family: Theme.font-sans;
-                                                font-size: Theme.font-sm;
-                                                font-weight: 600;
-                                                color: Theme.text-primary;
-                                            }
+                                            spacing: 0px;
                                             for target in root.cdp-targets: Rectangle {
-                                                min-height: 48px;
-                                                border-radius: Theme.radius-md;
-                                                background: Theme.bg-fill;
-                                                border-width: 1px;
-                                                border-color: Theme.border-line;
+                                                min-height: 44px;
+                                                vertical-stretch: 0;
+                                                background: transparent;
 
-                                                HorizontalLayout {
-                                                    padding: Theme.space-sm;
-                                                    spacing: Theme.space-md;
+                                                VerticalLayout {
+                                                    spacing: 0px;
 
-                                                    VerticalLayout {
-                                                        horizontal-stretch: 1;
-                                                        spacing: 2px;
-                                                        Text {
-                                                            text: target.title;
-                                                            font-family: Theme.font-sans;
-                                                            font-size: Theme.font-base;
-                                                            font-weight: 600;
-                                                            color: Theme.text-primary;
-                                                            overflow: elide;
+                                                    HorizontalLayout {
+                                                        padding-left: 12px;
+                                                        padding-right: 10px;
+                                                        padding-top: 7px;
+                                                        padding-bottom: 7px;
+                                                        spacing: 10px;
+
+                                                        VerticalLayout {
+                                                            horizontal-stretch: 1;
+                                                            spacing: 1px;
+                                                            Text {
+                                                                text: target.title;
+                                                                font-family: Theme.font-sans;
+                                                                font-size: Theme.font-sm;
+                                                                font-weight: 600;
+                                                                color: Theme.text-primary;
+                                                                overflow: elide;
+                                                            }
+                                                            Text {
+                                                                text: target.target-type + " · " + target.url;
+                                                                font-family: Theme.font-mono;
+                                                                font-size: Theme.font-xs;
+                                                                color: Theme.text-muted;
+                                                                overflow: elide;
+                                                            }
                                                         }
-                                                        Text {
-                                                            text: target.target-type + " · " + target.url;
-                                                            font-family: Theme.font-mono;
-                                                            font-size: Theme.font-xs;
-                                                            color: Theme.text-muted;
-                                                            overflow: elide;
+
+                                                        VerticalLayout {
+                                                            horizontal-stretch: 0;
+                                                            alignment: center;
+                                                            ActionButton {
+                                                                label: "Attach";
+                                                                height: 24px;
+                                                                min-width: 60px;
+                                                                primary: true;
+                                                                enabled: !root.is-cdp-busy;
+                                                                clicked => {
+                                                                    root.attach-cdp-target(target.ws-url, target.title, target.url);
+                                                                }
+                                                            }
                                                         }
                                                     }
 
-                                                    VerticalLayout {
-                                                        horizontal-stretch: 0;
-                                                        alignment: center;
-                                                        ActionButton {
-                                                            label: "Attach";
-                                                            height: 28px;
-                                                            min-width: 72px;
-                                                            primary: true;
-                                                            enabled: !root.is-cdp-busy;
-                                                            clicked => {
-                                                                root.attach-cdp-target(target.ws-url, target.title, target.url);
-                                                            }
-                                                        }
+                                                    Rectangle {
+                                                        height: 1px;
+                                                        vertical-stretch: 0;
+                                                        background: Theme.border-line;
                                                     }
                                                 }
                                             }
                                         }
 
                                         if root.adb-items.length > 0: VerticalLayout {
-                                            spacing: Theme.space-xs;
-                                            Text {
-                                                text: "Connected Android USB Devices (ADB)";
-                                                font-family: Theme.font-sans;
-                                                font-size: Theme.font-sm;
-                                                font-weight: 600;
-                                                color: Theme.text-primary;
-                                            }
+                                            spacing: 0px;
                                             for dev in root.adb-items: KeyValueRow {
                                                 key-text: dev.key;
                                                 value-text: dev.value;
@@ -2607,37 +2591,74 @@ export component MainWindow inherits Window {
                                             }
                                         }
 
-                                        VerticalLayout {
-                                            spacing: Theme.space-xs;
-                                            Text {
-                                                text: "Quick Mobile Setup Commands";
-                                                font-family: Theme.font-sans;
-                                                font-size: Theme.font-sm;
-                                                font-weight: 600;
-                                                color: Theme.text-primary;
+                                        // Collapsible Setup Commands (keeps Remote clean until needed)
+                                        Rectangle {
+                                            height: 32px;
+                                            vertical-stretch: 0;
+                                            background: setup-toggle.has-hover ? Theme.bg-hover : transparent;
+
+                                            VerticalLayout {
+                                                spacing: 0px;
+                                                HorizontalLayout {
+                                                    vertical-stretch: 1;
+                                                    padding-left: 12px;
+                                                    padding-right: 12px;
+                                                    spacing: 8px;
+                                                    Text {
+                                                        text: "Setup commands";
+                                                        font-family: Theme.font-sans;
+                                                        font-size: Theme.font-xs;
+                                                        font-weight: 600;
+                                                        color: Theme.text-muted;
+                                                        vertical-alignment: center;
+                                                        horizontal-stretch: 1;
+                                                    }
+                                                    Text {
+                                                        text: root.show-remote-setup ? "Hide" : "Show";
+                                                        font-family: Theme.font-sans;
+                                                        font-size: Theme.font-xs;
+                                                        color: Theme.accent-blue;
+                                                        vertical-alignment: center;
+                                                        horizontal-stretch: 0;
+                                                    }
+                                                }
+                                                Rectangle {
+                                                    height: 1px;
+                                                    vertical-stretch: 0;
+                                                    background: Theme.border-line;
+                                                }
                                             }
+
+                                            setup-toggle := TouchArea {
+                                                x: 0px;
+                                                y: 0px;
+                                                width: 100%;
+                                                height: 100%;
+                                                mouse-cursor: pointer;
+                                                clicked => { root.show-remote-setup = !root.show-remote-setup; }
+                                            }
+                                        }
+
+                                        if root.show-remote-setup: VerticalLayout {
+                                            spacing: 0px;
                                             KeyValueRow {
-                                                key-text: "Android App WebView";
+                                                key-text: "Android WebView";
                                                 value-text: "adb forward tcp:" + root.cdp-port + " localabstract:webview_devtools_remote_<PID>";
-                                                note-text: "Step 1";
                                                 copy-requested(t) => { root.copy-text(t); }
                                             }
                                             KeyValueRow {
-                                                key-text: "Find WebView PID";
+                                                key-text: "WebView PID";
                                                 value-text: "adb shell grep -a webview_devtools_remote /proc/net/unix";
-                                                note-text: "Helper";
                                                 copy-requested(t) => { root.copy-text(t); }
                                             }
                                             KeyValueRow {
                                                 key-text: "Android Chrome";
                                                 value-text: "adb forward tcp:" + root.cdp-port + " localabstract:chrome_devtools_remote";
-                                                note-text: "Mobile Web";
                                                 copy-requested(t) => { root.copy-text(t); }
                                             }
                                             KeyValueRow {
-                                                key-text: "iOS Safari / WKWebView";
+                                                key-text: "iOS Proxy";
                                                 value-text: "ios_webkit_debug_proxy -c null:9221,:" + root.cdp-port;
-                                                note-text: "Free Proxy";
                                                 copy-requested(t) => { root.copy-text(t); }
                                             }
                                         }
@@ -2836,88 +2857,88 @@ export component MainWindow inherits Window {
                     label: "Overview";
                     icon-commands: RemixIcons.overview;
                     active: root.nav-highlighted && root.active-module == "overview";
-                    clicked => { if (root.has-report) { if (root.is-split-active) { root.active-module = "overview"; } else if (root.is-popup-modal && root.active-module == "overview") { root.inspector-open = false; root.set-inspect-layout("standard"); } else { if (!root.is-popup-modal) { root.popup-offset-x = 0px; root.popup-offset-y = 0px; } root.active-module = "overview"; root.inspector-open = true; root.set-inspect-layout("floating"); } } else { root.active-module = "overview"; } root.select-module("overview"); }
+                    clicked => { root.select-tool("overview"); }
                 }
                 if !root.dock-minimized: DockIconButton {
                     label: "Elements";
                     icon-commands: RemixIcons.elements;
                     active: root.nav-highlighted && root.active-module == "elements";
-                    clicked => { if (root.has-report) { if (root.is-split-active) { root.active-module = "elements"; } else if (root.is-popup-modal && root.active-module == "elements") { root.inspector-open = false; root.set-inspect-layout("standard"); } else { if (!root.is-popup-modal) { root.popup-offset-x = 0px; root.popup-offset-y = 0px; } root.active-module = "elements"; root.inspector-open = true; root.set-inspect-layout("floating"); } } else { root.active-module = "elements"; } root.select-module("elements"); }
+                    clicked => { root.select-tool("elements"); }
                 }
                 if !root.dock-minimized: DockIconButton {
                     label: "Console";
                     icon-commands: RemixIcons.console;
                     active: root.nav-highlighted && root.active-module == "console";
-                    clicked => { if (root.has-report) { if (root.is-split-active) { root.active-module = "console"; } else if (root.is-popup-modal && root.active-module == "console") { root.inspector-open = false; root.set-inspect-layout("standard"); } else { if (!root.is-popup-modal) { root.popup-offset-x = 0px; root.popup-offset-y = 0px; } root.active-module = "console"; root.inspector-open = true; root.set-inspect-layout("floating"); } } else { root.active-module = "console"; } root.select-module("console"); }
+                    clicked => { root.select-tool("console"); }
                 }
                 if !root.dock-minimized: DockIconButton {
                     label: "Network";
                     icon-commands: RemixIcons.network;
                     active: root.nav-highlighted && root.active-module == "network";
-                    clicked => { if (root.has-report) { if (root.is-split-active) { root.active-module = "network"; } else if (root.is-popup-modal && root.active-module == "network") { root.inspector-open = false; root.set-inspect-layout("standard"); } else { if (!root.is-popup-modal) { root.popup-offset-x = 0px; root.popup-offset-y = 0px; } root.active-module = "network"; root.inspector-open = true; root.set-inspect-layout("floating"); } } else { root.active-module = "network"; } root.select-module("network"); }
+                    clicked => { root.select-tool("network"); }
                 }
                 if !root.dock-minimized: DockIconButton {
                     label: "Cookies";
                     icon-commands: RemixIcons.cookies;
                     active: root.nav-highlighted && root.active-module == "cookies";
-                    clicked => { if (root.has-report) { if (root.is-split-active) { root.active-module = "cookies"; } else if (root.is-popup-modal && root.active-module == "cookies") { root.inspector-open = false; root.set-inspect-layout("standard"); } else { if (!root.is-popup-modal) { root.popup-offset-x = 0px; root.popup-offset-y = 0px; } root.active-module = "cookies"; root.inspector-open = true; root.set-inspect-layout("floating"); } } else { root.active-module = "cookies"; } root.select-module("cookies"); }
+                    clicked => { root.select-tool("cookies"); }
                 }
                 if !root.dock-minimized: DockIconButton {
                     label: "Storage";
                     icon-commands: RemixIcons.storage;
                     active: root.nav-highlighted && root.active-module == "storage";
-                    clicked => { if (root.has-report) { if (root.is-split-active) { root.active-module = "storage"; } else if (root.is-popup-modal && root.active-module == "storage") { root.inspector-open = false; root.set-inspect-layout("standard"); } else { if (!root.is-popup-modal) { root.popup-offset-x = 0px; root.popup-offset-y = 0px; } root.active-module = "storage"; root.inspector-open = true; root.set-inspect-layout("floating"); } } else { root.active-module = "storage"; } root.select-module("storage"); }
+                    clicked => { root.select-tool("storage"); }
                 }
                 if !root.dock-minimized: DockDivider {}
                 if !root.dock-minimized: DockIconButton {
                     label: "Diagnostics";
                     icon-commands: RemixIcons.diagnostics;
                     active: root.nav-highlighted && root.active-module == "diagnostics";
-                    clicked => { if (root.has-report) { if (root.is-split-active) { root.active-module = "diagnostics"; } else if (root.is-popup-modal && root.active-module == "diagnostics") { root.inspector-open = false; root.set-inspect-layout("standard"); } else { if (!root.is-popup-modal) { root.popup-offset-x = 0px; root.popup-offset-y = 0px; } root.active-module = "diagnostics"; root.inspector-open = true; root.set-inspect-layout("floating"); } } else { root.active-module = "diagnostics"; } root.select-module("diagnostics"); }
+                    clicked => { root.select-tool("diagnostics"); }
                 }
                 if !root.dock-minimized: DockIconButton {
                     label: "Assets & Links";
                     icon-commands: RemixIcons.assets;
                     active: root.nav-highlighted && root.active-module == "assets";
-                    clicked => { if (root.has-report) { if (root.is-split-active) { root.active-module = "assets"; } else if (root.is-popup-modal && root.active-module == "assets") { root.inspector-open = false; root.set-inspect-layout("standard"); } else { if (!root.is-popup-modal) { root.popup-offset-x = 0px; root.popup-offset-y = 0px; } root.active-module = "assets"; root.inspector-open = true; root.set-inspect-layout("floating"); } } else { root.active-module = "assets"; } root.select-module("assets"); }
+                    clicked => { root.select-tool("assets"); }
                 }
                 if !root.dock-minimized: DockIconButton {
                     label: "Performance";
                     icon-commands: RemixIcons.performance;
                     active: root.nav-highlighted && root.active-module == "performance";
-                    clicked => { if (root.has-report) { if (root.is-split-active) { root.active-module = "performance"; } else if (root.is-popup-modal && root.active-module == "performance") { root.inspector-open = false; root.set-inspect-layout("standard"); } else { if (!root.is-popup-modal) { root.popup-offset-x = 0px; root.popup-offset-y = 0px; } root.active-module = "performance"; root.inspector-open = true; root.set-inspect-layout("floating"); } } else { root.active-module = "performance"; } root.select-module("performance"); }
+                    clicked => { root.select-tool("performance"); }
                 }
                 if !root.dock-minimized: DockDivider {}
                 if !root.dock-minimized: DockIconButton {
                     label: "React Toolkit";
                     icon-commands: RemixIcons.react-toolkit;
                     active: root.nav-highlighted && root.active-module == "react-toolkit";
-                    clicked => { if (root.has-report) { if (root.is-split-active) { root.active-module = "react-toolkit"; } else if (root.is-popup-modal && root.active-module == "react-toolkit") { root.inspector-open = false; root.set-inspect-layout("standard"); } else { if (!root.is-popup-modal) { root.popup-offset-x = 0px; root.popup-offset-y = 0px; } root.active-module = "react-toolkit"; root.inspector-open = true; root.set-inspect-layout("floating"); } } else { root.active-module = "react-toolkit"; } root.select-module("react-toolkit"); }
+                    clicked => { root.select-tool("react-toolkit"); }
                 }
                 if !root.dock-minimized: DockIconButton {
                     label: "Redux Toolkit";
                     icon-commands: RemixIcons.redux-toolkit;
                     active: root.nav-highlighted && root.active-module == "redux-toolkit";
-                    clicked => { if (root.has-report) { if (root.is-split-active) { root.active-module = "redux-toolkit"; } else if (root.is-popup-modal && root.active-module == "redux-toolkit") { root.inspector-open = false; root.set-inspect-layout("standard"); } else { if (!root.is-popup-modal) { root.popup-offset-x = 0px; root.popup-offset-y = 0px; } root.active-module = "redux-toolkit"; root.inspector-open = true; root.set-inspect-layout("floating"); } } else { root.active-module = "redux-toolkit"; } root.select-module("redux-toolkit"); }
+                    clicked => { root.select-tool("redux-toolkit"); }
                 }
                 if !root.dock-minimized: DockIconButton {
                     label: "Lightroom Tools";
                     icon-commands: RemixIcons.lightroom-tools;
                     active: root.nav-highlighted && root.active-module == "lightroom-tools";
-                    clicked => { if (root.has-report) { if (root.is-split-active) { root.active-module = "lightroom-tools"; } else if (root.is-popup-modal && root.active-module == "lightroom-tools") { root.inspector-open = false; root.set-inspect-layout("standard"); } else { if (!root.is-popup-modal) { root.popup-offset-x = 0px; root.popup-offset-y = 0px; } root.active-module = "lightroom-tools"; root.inspector-open = true; root.set-inspect-layout("floating"); } } else { root.active-module = "lightroom-tools"; } root.select-module("lightroom-tools"); }
+                    clicked => { root.select-tool("lightroom-tools"); }
                 }
                 if !root.dock-minimized: DockDivider {}
                 if !root.dock-minimized: DockIconButton {
                     label: "Server & Runtime";
                     icon-commands: RemixIcons.server-debug;
                     active: root.nav-highlighted && root.active-module == "server-debug";
-                    clicked => { if (root.has-report) { if (root.is-split-active) { root.active-module = "server-debug"; } else if (root.is-popup-modal && root.active-module == "server-debug") { root.inspector-open = false; root.set-inspect-layout("standard"); } else { if (!root.is-popup-modal) { root.popup-offset-x = 0px; root.popup-offset-y = 0px; } root.active-module = "server-debug"; root.inspector-open = true; root.set-inspect-layout("floating"); } } else { root.active-module = "server-debug"; } root.select-module("server-debug"); }
+                    clicked => { root.select-tool("server-debug"); }
                 }
                 if !root.dock-minimized: DockIconButton {
                     label: "Remote";
                     icon-commands: RemixIcons.remote;
                     active: root.nav-highlighted && root.active-module == "remote";
-                    clicked => { if (root.has-report) { if (root.is-split-active) { root.active-module = "remote"; } else if (root.is-popup-modal && root.active-module == "remote") { root.inspector-open = false; root.set-inspect-layout("standard"); } else { if (!root.is-popup-modal) { root.popup-offset-x = 0px; root.popup-offset-y = 0px; } root.active-module = "remote"; root.inspector-open = true; root.set-inspect-layout("floating"); } } else { root.active-module = "remote"; } root.select-module("remote"); }
+                    clicked => { root.select-tool("remote"); }
                 }
                 if !root.dock-minimized: DockDivider {}
                 if !root.dock-minimized: DockIconButton {
@@ -2934,7 +2955,10 @@ export component MainWindow inherits Window {
             y: root.header-height;
             width: root.width;
             height: max(0px, root.height - root.header-height);
-            clicked => { root.reload-menu-open = false; }
+            clicked => {
+                root.reload-menu-open = false;
+                root.sync-webview();
+            }
         }
         if root.reload-menu-open: Rectangle {
             x: 74px;
@@ -2997,6 +3021,7 @@ export component MainWindow inherits Window {
                         mouse-cursor: pointer;
                         clicked => {
                             root.reload-menu-open = false;
+                            root.sync-webview();
                             root.reload-tab();
                         }
                     }
@@ -3047,6 +3072,7 @@ export component MainWindow inherits Window {
                         mouse-cursor: pointer;
                         clicked => {
                             root.reload-menu-open = false;
+                            root.sync-webview();
                             root.hard-reload-tab();
                         }
                     }
@@ -3060,7 +3086,10 @@ export component MainWindow inherits Window {
             y: root.header-height;
             width: root.width;
             height: max(0px, root.height - root.header-height);
-            clicked => { root.settings-open = false; }
+            clicked => {
+                root.settings-open = false;
+                root.sync-webview();
+            }
         }
         if root.settings-open: Rectangle {
             x: max(12px, root.width - 248px);
@@ -3156,6 +3185,7 @@ export component MainWindow inherits Window {
                         root.dock-offset-y = 0px;
                         root.update-dock-offset(0px, 0px);
                         root.settings-open = false;
+                        root.sync-webview();
                     }
                 }
             }

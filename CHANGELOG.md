@@ -5,6 +5,44 @@ Every project update must add or update its corresponding entry in this file and
 
 ---
 
+## `0.17.0-beta` — Embedded Windows WebView2 Live Browser & Auto CDP DevTools
+**Type:** New Feature  
+**Release Files:** `WeDebug-v0.17.0-setup-x64.exe` · `WeDebug-v0.17.0-portable-x64.exe`
+
+### Added
+- **Embedded Native Microsoft Edge WebView2 (`wedebug-native/src/core/webview2_host.rs`, `Cargo.toml`)**:
+  - Uses Windows' free built-in WebView2 runtime via `wry = "0.51"` (`[target.'cfg(windows)'.dependencies]`, **0 MB bundled browser engine**) embedded directly inside the Slint preview pane (`build_as_child`).
+  - Delivers real 60 FPS interactive browsing (scroll, click, hover, forms, animations, media) right inside WeDebug's window — in full-viewport `Web Preview` (stopping cleanly above the Floating Bottom Dock) and side-by-side in `Split View`.
+- **Automatic Real `Elements`, `Console`, `Network`, `Cookies` & `Storage` in Custom UI (`wedebug-native/src/main.rs`, `app/state.rs`, `ui/main.slint`)**:
+  - Allocates an automatic loopback-only CDP port (`127.0.0.1:0`) per session and attaches WeDebug's existing pure-Rust CDP client automatically on `PageLoadEvent::Finished` — zero manual `Attach CDP` click required, and zero conflict with external `Port 9222` debugging.
+  - Routes `Eval JS`, `Pick Element`, and `Capture` directly to the embedded WebView2 target when active (`effective_cdp_port()`).
+- **Clean Airspace Handling & Fallback**:
+  - Automatically hides the WebView2 child HWND when a Relative Popup Modal, Settings popover, Hard Reload menu, `DOM Map`, or Home view is shown, keeping Slint overlays crisp on top (with background screenshot capture behind Popup Modals).
+  - Syncs bounds/visibility on `WM_SIZE`, Sidebar/Dock toggles, tab switches, and reload actions. Falls back automatically to silent headless capture if WebView2 Runtime is unavailable on a machine.
+- **Version Sync**: Bumped version **`0.17.0-beta`** across all active files and EXE filenames.
+
+---
+
+## `0.16.10-beta` — Professional Flat Tool UI, Clutter Removal & Rendering Fixes
+**Type:** UI Polish & Bug Fix  
+**Release Files:** `WeDebug-v0.16.10-setup-x64.exe` · `WeDebug-v0.16.10-portable-x64.exe`
+
+### Changed & Fixed
+- **Clean Flat Tool Panels Across All 14 Native Tools & Simulator (`wedebug-native/ui/`, `src/`)**:
+  - Removed duplicate giant `SectionHeading` titles and wordy filler subtitles inside Popup Modal and Split View panels (the panel header already shows the active tool icon and name).
+  - Added reusable Slint `ToolSubbar` (`36px` hairline bar with left monospace count/status and right-aligned actions), upgraded `KeyValueRow` and `DiagnosticRow` with hover-only Copy buttons, flattened the inspector surface, slimmed the Error Banner, and flattened the Overview Metric Strip.
+  - Added `.wd-in-panel .wd-panel-header` rules in `src/styles/global.css` so all simulator modules collapse redundant titles into a sleek action bar automatically inside Popup Modal and Split View.
+- **Proper Control Placement & Uncluttered Home View**:
+  - Hid `Port | Attach CDP` on the Home screen when no website is open or CDP is inactive, hid `Pick | Split | Popup` until a page is loaded, and hid the disabled `Download` export icon on Home in both native and simulator.
+  - Removed the duplicate `Pick` button from the simulator Popup Modal header (kept `Split`, `Collapse`, `Close`), matched `raised: true` styling on the native Split View header `Popup` button, and removed duplicate `Open Live Window` / `Capture Screen` buttons inside `DOM Map`.
+  - Made the Remote `Setup commands` block collapsible (`show-remote-setup`, closed by default) and replaced 28 duplicated Sidebar/Dock click handlers with a centralized `select-tool(id)` function.
+- **Fixed Rendering & Elision Bugs**:
+  - Fixed Popup Modal header URL elision (removed `alignment: start;`, added `min-width: 0px;`, `horizontal-stretch: 0;` on title, `horizontal-stretch: 1; overflow: elide;` on URL).
+  - Fixed minimized Floating Bottom Dock width to exact `58px` and flattened the Console prompt (`> Evaluate JS...`) with a contextual `Run` button only when input is non-empty.
+- **Version Sync**: Bumped version **`0.16.10-beta`** across all active files and EXE filenames.
+
+---
+
 ## `0.16.9-beta` — Reliable In-App Live Web Preview on URL Hit
 **Type:** Critical Bug Fix  
 **Release Files:** `WeDebug-v0.16.9-setup-x64.exe` · `WeDebug-v0.16.9-portable-x64.exe`

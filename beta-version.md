@@ -1,13 +1,13 @@
 # WeDebug — Beta Version Roadmap (`beta-version.md`)
 
-**Current Version:** `0.16.9-beta`  
-**Previous Version:** `0.16.8-beta`  
+**Current Version:** `0.17.0-beta`  
+**Previous Version:** `0.16.10-beta`  
 **Version Structure:** `major update.add new feature.fix bugs`  
 **GitHub Tag Policy:** Always unique (`v<version>`, automatically appending `-b<run_number>` if that tag already exists remotely)  
 **Main Project:** `wedebug-native/` (Rust + Slint, MIT License)  
 **Release Files (GitHub Release — no workflow artifact upload):**  
-- Setup Installer: `WeDebug-v0.16.9-setup-x64.exe`  
-- Portable Executable: `WeDebug-v0.16.9-portable-x64.exe`  
+- Setup Installer: `WeDebug-v0.17.0-setup-x64.exe`  
+- Portable Executable: `WeDebug-v0.17.0-portable-x64.exe`  
 
 ## Beta Phases Status
 
@@ -45,12 +45,24 @@
 | Phase 30 | Clean Home Page & Deduplicated Recent URLs | Complete | Hid Floating Bottom Dock, Sidebar, and `Remote Mobile` tool button on the Home screen, upgraded **Recent URLs** with canonical URL deduplication (ignoring `www.`, trailing `/`, default ports, `#hash`), update-in-place relative timestamps, and persistent native `recent-urls.cfg` storage (`0.16.7-beta`). |
 | Phase 31 | Stuck Window Drag & Input Freeze Fix | Complete | Deferred Win32 `WM_NCLBUTTONDOWN` drag/resize and `WM_EXITSIZEMOVE` pointer resets outside Slint's `pointer-event` / `WndProc` stack via `schedule_nc_action()` (clears `mouse_grabber` before `ReleaseCapture()` + `IN_NC_ACTION` RAII guard + `SM_SWAPBUTTON`), and introduced reusable `WindowDragArea` with a `3px` drag threshold (`0.16.8-beta`). |
 | Phase 32 | Reliable In-App Live Web Preview Fix | Complete | Defaulted every URL hit directly to browser-like `Web Preview` (`"web"`) mode, moved status caption into the preview header bar, fixed 7 silent Windows headless screenshot bugs (`Stdio::null()`, removed `--virtual-time-budget` / `--disable-background-networking`, added `--timeout=10000`, `--headless=new`→`--headless` fallback across all installed browsers, isolated per-attempt profiles, and `is_complete_png()` polling), and bumped to `0.16.9-beta`. |
+| Phase 33 | Professional Flat Tool UI & Rendering Fixes | Complete | Removed duplicate headings/subtitles and nested box-soup across all 14 native tools (`ToolSubbar`, hover-only Copy rows, flattened Error/Metric/Console) and simulator (`.wd-in-panel` compact header collapse), hid irrelevant Home toolbar controls (`Port/Attach CDP`, `Pick/Split/Popup`, disabled `Download`), fixed Popup header URL elision and `58px` minimized dock width, removed DOM Map duplicate buttons, made Remote setup commands collapsible, deduplicated 28 Sidebar/Dock handlers into `select-tool()`, and bumped to `0.16.10-beta`. |
+| Phase 34 | Embedded Windows WebView2 & Auto CDP DevTools | Complete | Embedded free built-in Microsoft Edge WebView2 (`wry = "0.51"`, Windows-only, 0 MB bundled engine) directly inside the Slint preview pane (`webview2_host.rs` + `webview_sync`), auto-attached pure-Rust loopback CDP (`127.0.0.1:0`) on page load for real `Elements`/`Console`/`Network`/`Cookies`/`Storage`/JS eval/Pick inside our custom Slint UI, added smart airspace visibility handling for Popup Modals/Dock/menus + `WM_SIZE` resize sync + headless fallback, and bumped to `0.17.0-beta`. |
 
 ## Version-by-Version Change Log
 
 > Full detailed changelog lives in [`CHANGELOG.md`](./CHANGELOG.md). Every future version update must update both `beta-version.md` and `CHANGELOG.md`.
 
-### `0.16.9-beta` (Current — Critical Bug Fix)
+### `0.17.0-beta` (Current — New Feature)
+- **Added:** Embedded Windows Microsoft Edge WebView2 (`wry = "0.51"`, zero bundled engine) directly inside the Slint preview viewport (`Web Preview` and `Split View` left pane) with live scrolling, clicking, forms, and media.
+- **Added:** Automatic loopback-only CDP attachment (`127.0.0.1:0`) on page load so real `Elements`, `Console`, `Network`, `Cookies`, `Storage`, JS evaluation, and element picking run directly inside WeDebug's custom Slint UI without manual port setup.
+- **Added:** Smart HWND airspace hiding behind Popup Modals/Settings/Reload menus (with background screenshot capture), `WM_SIZE` / Dock / Sidebar bounds sync, and automatic fallback to silent headless preview if WebView2 Runtime is missing; bumped to `0.17.0`.
+
+### `0.16.10-beta` (UI Polish & Bug Fix)
+- **Changed:** Removed redundant duplicate tool titles, wordy subtitles, and nested borders across all 14 native tools (`ToolSubbar`, hover-only Copy actions, flat Error/Metric/Console strips) and across all simulator modules (`.wd-in-panel` compact action bar collapse).
+- **Changed:** Hid `Port | Attach CDP`, `Pick | Split | Popup`, and disabled `Download` on the Home view until a website is loaded; removed duplicate `Pick` from simulator Popup header and duplicate buttons from `DOM Map`; collapsed Remote `Setup commands` by default.
+- **Fixed:** Popup Modal header URL elision, minimized dock width (`58px`), Split header `Popup` button style parity, and bumped all version strings and EXE filenames to `0.16.10`.
+
+### `0.16.9-beta` (Critical Bug Fix)
 - **Fixed:** URL hits previously forced `DOM Map` (`"dom"`) when CDP was not attached, and `capture_headless_screenshot()` silently failed or hung on Windows GUI builds.
 - **Fixed:** Headless capture now detaches stdio (`Stdio::null()`), removes hanging `--virtual-time-budget` / `--disable-background-networking`, adds `--timeout=10000`, tries `--headless=new` and `--headless` across Edge/Chrome/Brave without breaking early, and polls for a complete PNG before killing lingering helpers.
 - **Changed:** Promoted **`Web Preview`** as the primary left preview tab, moved preview caption into the header bar clear of the Floating Bottom Dock, and bumped all version strings and EXE filenames to `0.16.9`.

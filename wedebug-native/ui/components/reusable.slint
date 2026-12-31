@@ -94,6 +94,7 @@ export component BrowserIconButton inherits Rectangle {
     in property <length> button-width: 30px;
     in property <length> button-height: 30px;
     in property <length> icon-size: 16px;
+    out property <bool> hovered: touch.has-hover;
     callback clicked();
 
     width: root.button-width;
@@ -295,13 +296,13 @@ export component DockIconButton inherits Rectangle {
 
     if touch.has-hover && root.label != "": HorizontalLayout {
         x: -65px;
-        y: -32px;
+        y: -30px;
         width: 160px;
         height: 24px;
         alignment: center;
 
         Rectangle {
-            height: 26px;
+            height: 24px;
             border-radius: Theme.radius-tooltip;
             background: Theme.tooltip-bg;
 
@@ -469,17 +470,17 @@ export component MetricTile inherits Rectangle {
     in property <color> value-color: Theme.text-primary;
     callback clicked();
 
-    min-height: 44px;
+    min-height: 42px;
     horizontal-stretch: 1;
     vertical-stretch: 0;
-    border-radius: Theme.radius-md;
+    border-radius: Theme.radius-sm;
     background: touch.has-hover ? Theme.bg-fill : transparent;
 
     VerticalLayout {
         padding-left: 10px;
         padding-right: 10px;
-        padding-top: 4px;
-        padding-bottom: 4px;
+        padding-top: 3px;
+        padding-bottom: 3px;
         alignment: center;
         spacing: 1px;
 
@@ -535,14 +536,59 @@ export component SectionHeading inherits VerticalLayout {
     }
 }
 
-// Reusable flat key-value table row with subtle 1px hairline divider & Copy action
+// Reusable compact subbar for tool panels (hairline bottom divider, metadata left, actions right)
+export component ToolSubbar inherits Rectangle {
+    in property <string> meta: "";
+
+    height: 36px;
+    vertical-stretch: 0;
+    background: Theme.bg-canvas;
+
+    VerticalLayout {
+        spacing: 0px;
+
+        HorizontalLayout {
+            vertical-stretch: 1;
+            padding-left: 12px;
+            padding-right: 10px;
+            spacing: 8px;
+            alignment: stretch;
+
+            Text {
+                text: root.meta;
+                font-family: Theme.font-mono;
+                font-size: Theme.font-xs;
+                color: Theme.text-muted;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                overflow: elide;
+            }
+
+            HorizontalLayout {
+                horizontal-stretch: 0;
+                spacing: 6px;
+                alignment: end;
+                @children
+            }
+        }
+
+        Rectangle {
+            height: 1px;
+            vertical-stretch: 0;
+            background: Theme.border-line;
+        }
+    }
+}
+
+// Reusable flat key-value table row with subtle 1px hairline divider & hover-only Copy action
 export component KeyValueRow inherits Rectangle {
     in property <string> key-text;
     in property <string> value-text;
     in property <string> note-text;
+    in property <length> key-width: 148px;
     callback copy-requested(string);
 
-    min-height: 34px;
+    min-height: 31px;
     vertical-stretch: 0;
     background: row-touch.has-hover ? Theme.bg-hover : transparent;
 
@@ -554,12 +600,15 @@ export component KeyValueRow inherits Rectangle {
     }
 
     VerticalLayout {
+        spacing: 0px;
+
         HorizontalLayout {
-            padding-top: 7px;
-            padding-bottom: 7px;
-            padding-left: 8px;
-            padding-right: 6px;
-            spacing: Theme.space-sm;
+            padding-top: 6px;
+            padding-bottom: 6px;
+            padding-left: 12px;
+            padding-right: 8px;
+            spacing: 10px;
+            alignment: stretch;
 
             Text {
                 text: root.key-text;
@@ -567,7 +616,8 @@ export component KeyValueRow inherits Rectangle {
                 font-size: Theme.font-sm;
                 font-weight: 500;
                 color: Theme.text-muted;
-                width: 170px;
+                width: root.key-width;
+                horizontal-stretch: 0;
                 overflow: elide;
                 vertical-alignment: center;
             }
@@ -587,17 +637,23 @@ export component KeyValueRow inherits Rectangle {
                 font-family: Theme.font-sans;
                 font-size: Theme.font-xs;
                 color: Theme.text-muted;
+                max-width: 120px;
+                horizontal-stretch: 0;
+                overflow: elide;
                 vertical-alignment: center;
             }
 
             VerticalLayout {
                 alignment: center;
+                horizontal-stretch: 0;
                 BrowserIconButton {
                     icon-commands: RemixIcons.copy;
-                    icon-size: 13px;
-                    button-width: 24px;
-                    button-height: 24px;
+                    icon-size: 12px;
+                    button-width: 22px;
+                    button-height: 22px;
                     icon-tint: Theme.text-muted;
+                    opacity: (row-touch.has-hover || self.hovered) ? 1.0 : 0.0;
+                    animate opacity { duration: 90ms; }
                     clicked => {
                         root.copy-requested(root.value-text != "" ? root.value-text : root.key-text);
                     }
@@ -607,6 +663,7 @@ export component KeyValueRow inherits Rectangle {
 
         Rectangle {
             height: 1px;
+            vertical-stretch: 0;
             background: Theme.border-line;
         }
     }
@@ -637,7 +694,7 @@ export component DiagnosticRow inherits Rectangle {
             ? ("[" + root.severity + "] " + root.code + " — " + root.message + "\n" + root.detail)
             : ("[" + root.severity + "] " + root.code + " — " + root.message);
 
-    min-height: 44px;
+    min-height: 38px;
     vertical-stretch: 0;
     background: row-touch.has-hover ? Theme.bg-hover : transparent;
 
@@ -661,21 +718,21 @@ export component DiagnosticRow inherits Rectangle {
         spacing: 0px;
 
         HorizontalLayout {
-            padding-top: 9px;
-            padding-bottom: 9px;
-            padding-left: 11px;
-            padding-right: 6px;
+            padding-top: 7px;
+            padding-bottom: 7px;
+            padding-left: 12px;
+            padding-right: 8px;
             spacing: Theme.space-sm;
             alignment: stretch;
 
             VerticalLayout {
                 alignment: start;
                 padding-top: 2px;
-                width: 16px;
+                width: 14px;
                 horizontal-stretch: 0;
                 RemixIcon {
                     icon-commands: root.sev-icon;
-                    icon-size: 14px;
+                    icon-size: 13px;
                     tint: root.sev-color;
                 }
             }
@@ -688,7 +745,7 @@ export component DiagnosticRow inherits Rectangle {
                 Text {
                     text: root.message;
                     font-family: Theme.font-sans;
-                    font-size: Theme.font-base;
+                    font-size: Theme.font-sm;
                     font-weight: 500;
                     color: Theme.text-primary;
                     wrap: word-wrap;
@@ -723,10 +780,12 @@ export component DiagnosticRow inherits Rectangle {
                 horizontal-stretch: 0;
                 BrowserIconButton {
                     icon-commands: RemixIcons.copy;
-                    icon-size: 13px;
-                    button-width: 24px;
-                    button-height: 24px;
+                    icon-size: 12px;
+                    button-width: 22px;
+                    button-height: 22px;
                     icon-tint: Theme.text-muted;
+                    opacity: (row-touch.has-hover || self.hovered) ? 1.0 : 0.0;
+                    animate opacity { duration: 90ms; }
                     clicked => {
                         root.copy-requested(root.copy-payload);
                     }
@@ -831,14 +890,14 @@ export component ConsoleLineRow inherits Rectangle {
             VerticalLayout {
                 alignment: start;
                 horizontal-stretch: 0;
-                opacity: row-touch.has-hover ? 1.0 : 0.0;
-                animate opacity { duration: 90ms; }
                 BrowserIconButton {
                     icon-commands: RemixIcons.copy;
                     icon-size: 12px;
                     button-width: 22px;
                     button-height: 22px;
                     icon-tint: Theme.text-muted;
+                    opacity: (row-touch.has-hover || self.hovered) ? 1.0 : 0.0;
+                    animate opacity { duration: 90ms; }
                     clicked => {
                         root.copy-requested(root.copy-payload);
                     }

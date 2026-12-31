@@ -8,8 +8,8 @@ export interface PanelHeaderProps {
 
 export function PanelHeader({ title, subtitle, actions }: PanelHeaderProps) {
   return (
-    <div className="flex flex-col gap-3 border-b border-[var(--wd-border-subtle)] pb-4 sm:flex-row sm:items-end sm:justify-between">
-      <div className="min-w-0">
+    <div className="wd-panel-header flex flex-col gap-3 border-b border-[var(--wd-border-subtle)] pb-4 sm:flex-row sm:items-end sm:justify-between">
+      <div className="wd-panel-header-text min-w-0">
         <h2 className="wd-heading text-balance text-[19px] font-semibold text-[var(--wd-text-primary)]">
           {title}
         </h2>
@@ -20,7 +20,7 @@ export function PanelHeader({ title, subtitle, actions }: PanelHeaderProps) {
         )}
       </div>
       {actions && (
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
+        <div className="wd-panel-header-actions flex shrink-0 flex-wrap items-center gap-2">
           {actions}
         </div>
       )}

@@ -149,6 +149,7 @@ pub struct BrowserState {
     pub active_tab_id: i32,
     pub recent_urls: Vec<RecentEntry>,
     pub active_cdp_ws_url: Option<String>,
+    pub embedded_cdp_port: Option<u16>,
 }
 
 impl BrowserState {
@@ -159,6 +160,7 @@ impl BrowserState {
             active_tab_id: 1,
             recent_urls: Vec::new(),
             active_cdp_ws_url: None,
+            embedded_cdp_port: None,
         }
     }
 

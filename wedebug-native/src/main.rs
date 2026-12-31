@@ -432,6 +432,16 @@ mod native_frame {
                 } else if wparam == SIZE_RESTORED {
                     sync_maximized_to_ui(false);
                 }
+                let ui_weak = SUBCLASS_UI.with(|cell| {
+                    cell.try_borrow().ok().and_then(|g| g.clone())
+                });
+                if let Some(weak) = ui_weak {
+                    let _ = slint::invoke_from_event_loop(move || {
+                        if let Some(ui) = weak.upgrade() {
+                            crate::webview_sync::sync_layout_only(&ui);
+                        }
+                    });
+                }
             }
             WM_EXITSIZEMOVE => {
                 reset_pointer_after_size_move();
@@ -650,6 +660,200 @@ mod native_frame {
     }
 }
 
+mod webview_sync {
+    use std::cell::RefCell;
+    use std::sync::{Arc, Mutex};
+    use slint::{ComponentHandle, Weak};
+    use crate::app::state::{apply_cdp_snapshot, extract_host_label, BrowserState};
+    use crate::core::cdp;
+    use crate::core::webview2_host::{compute_preview_rect, EmbeddedWebView, PreviewRect};
+    use crate::{MainWindow, Theme};
+
+    thread_local! {
+        static HOST: RefCell<EmbeddedWebView> = RefCell::new(EmbeddedWebView::new());
+    }
+
+    pub fn effective_cdp_port(ui: &MainWindow, state: &Arc<Mutex<BrowserState>>) -> u16 {
+        if let Ok(guard) = state.lock() {
+            if let Some(port) = guard.embedded_cdp_port {
+                return port;
+            }
+        }
+        cdp::parse_port(&ui.get_cdp_port().to_string()).unwrap_or(cdp::DEFAULT_CDP_PORT)
+    }
+
+    fn compute_layout(ui: &MainWindow) -> (PreviewRect, bool) {
+        let win_size = ui.window().size();
+        let scale = ui.window().scale_factor().max(0.5);
+        let logical_w = (win_size.width as f32) / scale;
+        let logical_h = (win_size.height as f32) / scale;
+        let bp_compact = ui.global::<Theme>().get_bp_compact();
+
+        let has_report = ui.get_has_report();
+        let is_loading = ui.get_is_loading();
+        let active_module = ui.get_active_module().to_string();
+        let is_home_view = !has_report && !is_loading && active_module != "remote";
+        let is_compact = logical_w < bp_compact;
+        let nav_mode = ui.get_nav_mode().to_string();
+        let show_sidebar = !is_home_view
+            && nav_mode == "sidebar"
+            && ui.get_sidebar_open()
+            && !is_compact;
+        let inspect_layout = ui.get_inspect_layout().to_string();
+        let is_split_active = has_report && !is_loading && inspect_layout == "split" && !is_compact;
+        let is_popup_modal =
+            has_report && !is_loading && ui.get_inspector_open() && inspect_layout == "floating";
+        let preview_mode = ui.get_preview_mode().to_string();
+        let reserve_dock = nav_mode == "dock" && !is_split_active && !is_home_view;
+
+        let visible = has_report
+            && !is_loading
+            && !is_home_view
+            && preview_mode == "web"
+            && !is_popup_modal
+            && !ui.get_settings_open()
+            && !ui.get_reload_menu_open();
+
+        let rect = compute_preview_rect(
+            logical_w,
+            logical_h,
+            show_sidebar,
+            is_split_active,
+            reserve_dock,
+        );
+        (rect, visible)
+    }
+
+    pub fn sync_layout_only(ui: &MainWindow) {
+        let (rect, visible) = compute_layout(ui);
+        let is_showing = HOST.with(|cell| {
+            let mut host = cell.borrow_mut();
+            if !host.is_ready() {
+                return false;
+            }
+            host.sync_layout(rect, visible);
+            visible && rect.is_valid()
+        });
+        ui.set_webview_active(is_showing);
+    }
+
+    pub fn sync(ui: &MainWindow, state: &Arc<Mutex<BrowserState>>) {
+        let (rect, visible) = compute_layout(ui);
+        let active_url = if !ui.get_final_url().is_empty() {
+            ui.get_final_url().to_string()
+        } else {
+            String::new()
+        };
+
+        let is_showing = HOST.with(|cell| {
+            let mut host = cell.borrow_mut();
+            if !host.is_ready() {
+                return false;
+            }
+            if visible && !active_url.is_empty() && host.current_url() != active_url {
+                let ui_weak = ui.as_weak();
+                let st_done = Arc::clone(state);
+                let _ = host.ensure_and_navigate(ui, &active_url, rect, true, move |loaded| {
+                    attach_embedded_cdp(ui_weak.clone(), Arc::clone(&st_done), loaded);
+                });
+            } else {
+                host.sync_layout(rect, visible);
+            }
+            visible && rect.is_valid()
+        });
+        ui.set_webview_active(is_showing);
+    }
+
+    pub fn hide_while_loading(ui: &MainWindow) {
+        HOST.with(|cell| {
+            let mut host = cell.borrow_mut();
+            if host.is_ready() {
+                let (rect, _) = compute_layout(ui);
+                host.sync_layout(rect, false);
+            }
+        });
+        ui.set_webview_active(false);
+    }
+
+    pub fn navigate_or_fallback(
+        ui_weak: &Weak<MainWindow>,
+        state: &Arc<Mutex<BrowserState>>,
+        url: String,
+        hard_reload: bool,
+    ) -> bool {
+        let Some(ui) = ui_weak.upgrade() else {
+            return false;
+        };
+        let (rect, visible) = compute_layout(&ui);
+        let ui_cb = ui_weak.clone();
+        let st_cb = Arc::clone(state);
+        let url_clone = url.clone();
+
+        let result = HOST.with(|cell| {
+            let mut host = cell.borrow_mut();
+            if host.has_failed() {
+                return Err("WebView2 unavailable".to_string());
+            }
+            let same_url = host.is_ready() && host.current_url() == url_clone.as_str();
+            let res = host.ensure_and_navigate(&ui, &url_clone, rect, visible, move |loaded| {
+                attach_embedded_cdp(ui_cb.clone(), Arc::clone(&st_cb), loaded);
+            });
+            if res.is_ok() && same_url && hard_reload {
+                host.reload();
+            }
+            res
+        });
+
+        match result {
+            Ok(port) => {
+                if let Ok(mut guard) = state.lock() {
+                    guard.embedded_cdp_port = Some(port);
+                }
+                ui.set_webview_active(visible && rect.is_valid());
+                ui.set_preview_note(format!("WebView2 Live · {}", extract_host_label(&url)).into());
+                attach_embedded_cdp(ui_weak.clone(), Arc::clone(state), url);
+                true
+            }
+            Err(_) => {
+                ui.set_webview_active(false);
+                false
+            }
+        }
+    }
+
+    pub fn attach_embedded_cdp(
+        ui_weak: Weak<MainWindow>,
+        state: Arc<Mutex<BrowserState>>,
+        loaded_url: String,
+    ) {
+        let port = match state.lock().ok().and_then(|g| g.embedded_cdp_port) {
+            Some(p) if p > 0 => p,
+            _ => return,
+        };
+        tokio::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+            let outcome = cdp::attach_and_capture(port).await;
+            let _ = slint::invoke_from_event_loop(move || {
+                let Some(ui) = ui_weak.upgrade() else { return };
+                if let Ok(snapshot) = outcome {
+                    if let Ok(mut guard) = state.lock() {
+                        guard.active_cdp_ws_url = Some(snapshot.active_ws_url.clone());
+                        guard.embedded_cdp_port = Some(port);
+                    }
+                    apply_cdp_snapshot(&ui, &snapshot);
+                    let host = extract_host_label(if !snapshot.target_url.is_empty() {
+                        &snapshot.target_url
+                    } else {
+                        &loaded_url
+                    });
+                    ui.set_cdp_status(format!("WebView2 Live · {}", host).into());
+                    ui.set_preview_note(format!("WebView2 Live · {}", host).into());
+                }
+            });
+        });
+    }
+}
+
 fn trigger_inspection(
     ui_weak: Weak<MainWindow>,
     registry: Arc<ModuleRegistry>,
@@ -690,6 +894,7 @@ fn trigger_inspection(
         if let Some(ui) = ui_weak.upgrade() {
             ui.set_has_preview_image(false);
             ui.set_preview_note("".into());
+            webview_sync::hide_while_loading(&ui);
             sync_browser_ui(&ui, &registry, &guard);
         }
     }
@@ -736,7 +941,9 @@ fn trigger_inspection(
             }
             drop(guard);
             if let Some(url) = preview_url {
-                trigger_preview_capture(&ui_weak, &state, Some(url), true);
+                if !webview_sync::navigate_or_fallback(&ui_weak, &state, url.clone(), hard_reload) {
+                    trigger_preview_capture(&ui_weak, &state, Some(url), true);
+                }
             } else if cdp_attached {
                 trigger_preview_capture(&ui_weak, &state, None, true);
             }
@@ -762,7 +969,10 @@ fn trigger_preview_capture(
         })
         .unwrap_or_else(|| (cdp::DEFAULT_CDP_PORT.to_string(), String::new()));
 
-    let port = cdp::parse_port(&port_raw).unwrap_or(cdp::DEFAULT_CDP_PORT);
+    let port = ui_weak
+        .upgrade()
+        .map(|ui| webview_sync::effective_cdp_port(&ui, state))
+        .unwrap_or_else(|| cdp::parse_port(&port_raw).unwrap_or(cdp::DEFAULT_CDP_PORT));
     let active_ws = state
         .lock()
         .ok()
@@ -880,32 +1090,38 @@ async fn main() -> Result<(), slint::PlatformError> {
 
     // Collapsible sidebar toggle (persisted locally)
     let win_sidebar = window.as_weak();
+    let state_sidebar = Arc::clone(&browser_state);
     window.on_toggle_sidebar(move || {
         if let Some(ui) = win_sidebar.upgrade() {
             let next = !ui.get_sidebar_open();
             ui.set_sidebar_open(next);
             save_current_ui_prefs(&ui);
+            webview_sync::sync(&ui, &state_sidebar);
         }
     });
 
     // Navigation layout switcher ("dock" | "sidebar", persisted locally)
     let win_nav_mode = window.as_weak();
+    let state_nav_mode = Arc::clone(&browser_state);
     window.on_set_nav_mode(move |mode| {
         if let Some(ui) = win_nav_mode.upgrade() {
             let normalized = normalize_nav_mode(mode.as_str());
             ui.set_nav_mode(normalized.into());
             ui.set_settings_open(false);
             save_current_ui_prefs(&ui);
+            webview_sync::sync(&ui, &state_nav_mode);
         }
     });
 
     // Floating dock minimize / expand toggle (persisted locally)
     let win_dock_min = window.as_weak();
+    let state_dock_min = Arc::clone(&browser_state);
     window.on_toggle_dock_minimized(move || {
         if let Some(ui) = win_dock_min.upgrade() {
             let next = !ui.get_dock_minimized();
             ui.set_dock_minimized(next);
             save_current_ui_prefs(&ui);
+            webview_sync::sync(&ui, &state_dock_min);
         }
     });
 
@@ -1149,6 +1365,8 @@ async fn main() -> Result<(), slint::PlatformError> {
             guard.active_tab_id = id;
             if let Some(ui) = win_new.upgrade() {
                 sync_browser_ui(&ui, &reg_new, &guard);
+                drop(guard);
+                webview_sync::sync(&ui, &state_new);
             }
         }
     });
@@ -1163,6 +1381,8 @@ async fn main() -> Result<(), slint::PlatformError> {
                 guard.active_tab_id = tab_id;
                 if let Some(ui) = win_sel.upgrade() {
                     sync_browser_ui(&ui, &reg_sel, &guard);
+                    drop(guard);
+                    webview_sync::sync(&ui, &state_sel);
                 }
             }
         }
@@ -1185,6 +1405,8 @@ async fn main() -> Result<(), slint::PlatformError> {
                 }
                 if let Some(ui) = win_close.upgrade() {
                     sync_browser_ui(&ui, &reg_close, &guard);
+                    drop(guard);
+                    webview_sync::sync(&ui, &state_close);
                 }
             }
         }
@@ -1241,6 +1463,7 @@ async fn main() -> Result<(), slint::PlatformError> {
                         Ok(snapshot) => {
                             if let Ok(mut guard) = state_cdp_save.lock() {
                                 guard.active_cdp_ws_url = Some(snapshot.active_ws_url.clone());
+                                guard.embedded_cdp_port = None;
                             }
                             apply_cdp_snapshot(&ui, &snapshot);
                             ui.set_active_module("console".into());
@@ -1248,6 +1471,7 @@ async fn main() -> Result<(), slint::PlatformError> {
                             if ui.get_inspect_layout().as_str() != "split" {
                                 ui.set_inspect_layout("floating".into());
                             }
+                            webview_sync::sync(&ui, &state_cdp_save);
                         }
                         Err(err) => {
                             ui.set_cdp_status("".into());
@@ -1270,8 +1494,10 @@ async fn main() -> Result<(), slint::PlatformError> {
             ui.set_preview_note("".into());
             if let Ok(mut guard) = state_detach.lock() {
                 guard.active_cdp_ws_url = None;
+                guard.embedded_cdp_port = None;
                 sync_browser_ui(&ui, &reg_detach, &guard);
             }
+            webview_sync::sync(&ui, &state_detach);
         }
     });
 
@@ -1336,14 +1562,17 @@ async fn main() -> Result<(), slint::PlatformError> {
             .upgrade()
             .map(|ui| ui.get_cdp_port().to_string())
             .unwrap_or_else(|| cdp::DEFAULT_CDP_PORT.to_string());
-        let port = match cdp::parse_port(&port_raw) {
-            Ok(p) => p,
-            Err(err) => {
-                if let Some(ui) = win_eval.upgrade() {
-                    ui.set_error_message(err.into());
+        let port = match win_eval.upgrade() {
+            Some(ui) => webview_sync::effective_cdp_port(&ui, &state_eval),
+            None => match cdp::parse_port(&port_raw) {
+                Ok(p) => p,
+                Err(err) => {
+                    if let Some(ui) = win_eval.upgrade() {
+                        ui.set_error_message(err.into());
+                    }
+                    return;
                 }
-                return;
-            }
+            },
         };
         let active_ws = state_eval
             .lock()
@@ -1511,6 +1740,7 @@ async fn main() -> Result<(), slint::PlatformError> {
                         Ok(snapshot) => {
                             if let Ok(mut guard) = state_attach_save.lock() {
                                 guard.active_cdp_ws_url = Some(snapshot.active_ws_url.clone());
+                                guard.embedded_cdp_port = None;
                             }
                             apply_cdp_snapshot(&ui, &snapshot);
                             ui.set_active_module("console".into());
@@ -1518,6 +1748,7 @@ async fn main() -> Result<(), slint::PlatformError> {
                             if ui.get_inspect_layout().as_str() != "split" {
                                 ui.set_inspect_layout("floating".into());
                             }
+                            webview_sync::sync(&ui, &state_attach_save);
                         }
                         Err(err) => {
                             ui.set_cdp_status("".into());
@@ -1569,9 +1800,11 @@ async fn main() -> Result<(), slint::PlatformError> {
 
     // Inspect Mode: Preview-First ("standard") / Split View ("split") / Relative Popup Modal ("floating")
     let win_layout = window.as_weak();
+    let state_layout = Arc::clone(&browser_state);
     window.on_set_inspect_layout(move |mode| {
         if let Some(ui) = win_layout.upgrade() {
             let next = mode.to_string();
+            let opening_popup = next == "floating";
             if next == "standard" {
                 ui.set_is_pick_mode(false);
                 ui.set_inspector_open(false);
@@ -1579,6 +1812,19 @@ async fn main() -> Result<(), slint::PlatformError> {
                 ui.set_inspector_open(true);
             }
             ui.set_inspect_layout(next.into());
+            webview_sync::sync(&ui, &state_layout);
+            if opening_popup && !ui.get_has_preview_image() && !ui.get_is_preview_busy() {
+                trigger_preview_capture(&win_layout, &state_layout, None, true);
+            }
+        }
+    });
+
+    // Keep embedded WebView2 bounds & visibility synced when overlays/settings toggle
+    let win_sync = window.as_weak();
+    let state_sync = Arc::clone(&browser_state);
+    window.on_sync_webview(move || {
+        if let Some(ui) = win_sync.upgrade() {
+            webview_sync::sync(&ui, &state_sync);
         }
     });
 
@@ -1625,14 +1871,17 @@ async fn main() -> Result<(), slint::PlatformError> {
             .upgrade()
             .map(|ui| ui.get_cdp_port().to_string())
             .unwrap_or_else(|| cdp::DEFAULT_CDP_PORT.to_string());
-        let port = match cdp::parse_port(&port_raw) {
-            Ok(p) => p,
-            Err(err) => {
-                if let Some(ui) = win_cdp_pick.upgrade() {
-                    ui.set_error_message(err.into());
+        let port = match win_cdp_pick.upgrade() {
+            Some(ui) => webview_sync::effective_cdp_port(&ui, &state_cdp_pick),
+            None => match cdp::parse_port(&port_raw) {
+                Ok(p) => p,
+                Err(err) => {
+                    if let Some(ui) = win_cdp_pick.upgrade() {
+                        ui.set_error_message(err.into());
+                    }
+                    return;
                 }
-                return;
-            }
+            },
         };
         let active_ws = state_cdp_pick
             .lock()
@@ -1673,9 +1922,11 @@ async fn main() -> Result<(), slint::PlatformError> {
 
     // Web Preview Mode switcher ("web" | "dom")
     let win_pm = window.as_weak();
+    let state_pm = Arc::clone(&browser_state);
     window.on_set_preview_mode(move |mode| {
         if let Some(ui) = win_pm.upgrade() {
             ui.set_preview_mode(mode);
+            webview_sync::sync(&ui, &state_pm);
         }
     });
 
@@ -1721,14 +1972,17 @@ async fn main() -> Result<(), slint::PlatformError> {
             .upgrade()
             .map(|ui| ui.get_cdp_port().to_string())
             .unwrap_or_else(|| cdp::DEFAULT_CDP_PORT.to_string());
-        let port = match cdp::parse_port(&port_raw) {
-            Ok(p) => p,
-            Err(err) => {
-                if let Some(ui) = win_pt.upgrade() {
-                    ui.set_error_message(err.into());
+        let port = match win_pt.upgrade() {
+            Some(ui) => webview_sync::effective_cdp_port(&ui, &state_pt),
+            None => match cdp::parse_port(&port_raw) {
+                Ok(p) => p,
+                Err(err) => {
+                    if let Some(ui) = win_pt.upgrade() {
+                        ui.set_error_message(err.into());
+                    }
+                    return;
                 }
-                return;
-            }
+            },
         };
         let active_ws = state_pt
             .lock()

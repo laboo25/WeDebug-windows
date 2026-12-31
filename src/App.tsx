@@ -831,12 +831,10 @@ export default function App() {
                 icon={activeNavEntry.icon}
                 navMode={navMode}
                 containerRef={mainAreaRef}
-                isPickMode={activeTab.isPickMode}
-                onTogglePickMode={handleTogglePickMode}
                 onDockSplit={() => handleChangeLayoutMode('split')}
                 onClose={() => handleChangeLayoutMode('standard')}
               >
-                <div className="min-h-0 flex-1 overflow-y-auto bg-[var(--bg)] p-4 sm:p-5">
+                <div className="wd-in-panel min-h-0 flex-1 overflow-y-auto bg-[var(--bg)] px-3.5 py-3">
                   {inspectorBody}
                 </div>
               </FloatingDevTools>
@@ -913,7 +911,7 @@ export default function App() {
                   </button>
                 </div>
               </div>
-              <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-5">
+              <div className="wd-in-panel min-h-0 flex-1 overflow-y-auto px-3.5 py-3">
                 {inspectorBody}
               </div>
             </section>

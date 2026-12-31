@@ -287,6 +287,25 @@ body,
   animation: wd-progress 1.15s cubic-bezier(0.16, 1, 0.3, 1) infinite;
 }
 
+/* Inside Popup Modal / Split View, header already shows tool icon & name.
+ * Collapse redundant PanelHeader titles/subtitles into a compact action strip. */
+.wd-in-panel .wd-panel-header {
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-height: 36px;
+  padding-bottom: 10px;
+}
+
+.wd-in-panel .wd-panel-header-text {
+  display: none;
+}
+
+.wd-in-panel .wd-panel-header:not(:has(.wd-panel-header-actions)) {
+  display: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
